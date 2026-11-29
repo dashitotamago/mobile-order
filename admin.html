@@ -73,6 +73,14 @@ main{max-width:920px;margin:0 auto;padding:6px 12px}
 .more .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
 .sub{min-height:42px;padding:0 14px;border-radius:8px;background:var(--chip);font-weight:700;font-size:14px}
 .danger{color:#ffb4a2}
+.ogs{grid-column:1/-1;display:grid;gap:10px;padding-top:4px;border-top:1px solid #ffffff14}
+.oghead{font-size:13px;font-weight:700;color:var(--sub, #d2ccc0);padding-top:10px}
+.oghead small{display:block;font-weight:500;color:var(--mute);font-size:12px}
+.ogrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;padding:10px;border-radius:8px;background:#00000030}
+.ogrow .f{flex:0 1 140px}
+.ogrow .f.grow{flex:1 1 220px}
+.ogrow input:not([type]){width:100%}
+.optn{font-size:12px;color:var(--accent)}
 .add{display:block;width:100%;padding:14px;border-top:1px solid #ffffff12;color:var(--accent);font-weight:700;text-align:left}
 .addcat{display:block;width:calc(100% - 24px);max-width:896px;margin:16px auto 0;padding:16px;border-radius:12px;border:1px dashed var(--line);color:var(--accent);font-weight:700}
 .empty{padding:14px 12px;font-size:13px;color:var(--mute);border-top:1px solid #ffffff12}
@@ -255,6 +263,7 @@ function itemHtml(it, ci, ii, n){
         <label class="ck"><input type="checkbox" data-f="rec"${it.rec ? ' checked' : ''}>おすすめ</label>
         <label class="ck"><input type="checkbox" data-f="sold"${it.sold ? ' checked' : ''}>売り切れ</label>
         <label class="ck"><input type="checkbox" data-f="hidden"${it.hidden ? ' checked' : ''}>非表示</label>
+        ${(it.opts || []).some(g => g.name) ? `<span class="optn">選択肢 ${it.opts.filter(g => g.name).map(g => esc(g.name)).join('・')}</span>` : ''}
       </div>
     </div>
     <div class="mv"><button data-act="up"${ii === 0 ? ' disabled' : ''} aria-label="上へ">↑</button><button data-act="down"${ii === n - 1 ? ' disabled' : ''} aria-label="下へ">↓</button><button data-act="more" aria-expanded="${!!it.open}">詳細</button></div>
@@ -262,6 +271,17 @@ function itemHtml(it, ci, ii, n){
       <label class="f wide">説明(商品を開いたときに表示)<textarea data-f="desc">${esc(it.desc)}</textarea></label>
       <label class="f">写真の上の帯<input data-f="badge" value="${esc(it.badge)}" placeholder="例:本日のおすすめ"></label>
       <label class="f">カテゴリを移動<select data-move>${S.cats.map((c, k) => `<option value="${k}"${k === ci ? ' selected' : ''}>${esc(c.name || '(名前なし)')}${c.group ? ' / ' + esc(c.group) : ''}</option>`).join('')}</select></label>
+      <div class="ogs wide">
+        <p class="oghead">注文するときの選択肢<small>例:割り方(水割り、ソーダ割、ロック)/ソース(あり、なし)</small></p>
+        ${(it.opts || []).map((g, gi) => `<div class="ogrow" data-g="${gi}">
+          <label class="f">項目名<input data-og="name" value="${esc(g.name)}" placeholder="例:割り方"></label>
+          <label class="f grow">選べるもの(「、」で区切る)<input data-og="choices" value="${esc((g.choices || []).join('、'))}" placeholder="例:水割り、ソーダ割、ロック"></label>
+          <label class="ck"><input type="checkbox" data-og="required"${g.required !== false ? ' checked' : ''}>必ず選ぶ</label>
+          <label class="ck"><input type="checkbox" data-og="multi"${g.multi ? ' checked' : ''}>複数選べる</label>
+          <button class="sub danger" data-act="og-del" data-g="${gi}">削除</button>
+        </div>`).join('')}
+        <div class="acts"><button class="sub" data-act="og-add">＋ 選択肢の項目を追加</button>${(it.opts || []).length ? '<button class="sub" data-act="og-copy">同じカテゴリの全商品にコピー</button>' : ''}</div>
+      </div>
       <label class="f wide">写真のURL(自分で指定する場合)<input data-f="img" value="${esc(it.img.startsWith('data:') ? '' : it.img)}" placeholder="例:img/dashimaki.jpg"></label>
       <div class="acts"><button class="sub" data-act="photo">写真を選び直す</button><button class="sub" data-act="photo-clear">写真を外す</button><button class="sub danger" data-act="del">この商品を削除</button></div>
     </div>
@@ -305,6 +325,13 @@ $('#cats').addEventListener('input', e => {
     el.closest('.item').querySelector('[data-f="price"]').value = item.price;
     return setDirty();
   }
+  if (el.dataset.og && ii >= 0) {   /* 選択肢の編集(入力中は描き直さない) */
+    const g = S.cats[ci].items[ii].opts[+el.closest('.ogrow').dataset.g], k = el.dataset.og;
+    if (k === 'choices') g.choices = el.value.split(/[、,，\n]/).map(x => x.trim()).filter(Boolean).slice(0, 20);
+    else if (k === 'name') g.name = el.value.slice(0, 20);
+    else g[k] = el.checked;
+    return setDirty();
+  }
   const f = el.dataset.f; if (!f || ii < 0) return;
   const it = S.cats[ci].items[ii];
   if (el.type === 'checkbox') { it[f] = el.checked; if (f === 'hidden') el.closest('.item').classList.toggle('off', el.checked); }
@@ -339,7 +366,7 @@ $('#cats').addEventListener('click', e => {
   else if (a === 'cat-down') swap(S.cats, ci, ci + 1);
   else if (a === 'more') { it.open = !it.open; render(); }
   else if (a === 'add') {
-    const n = { k:uid(), id:'', name:'', price:'', desc:'', img:'', badge:'', rec:false, sold:false, hidden:false, open:false };
+    const n = { k:uid(), id:'', name:'', price:'', desc:'', img:'', badge:'', rec:false, sold:false, hidden:false, open:false, opts:[] };
     c.items.push(n); setDirty(); render();
     document.querySelector(`.item[data-k="${n.k}"] .nm`).focus();
   }
@@ -351,6 +378,17 @@ $('#cats').addEventListener('click', e => {
     if (c.items.length) return snack('商品が残っているカテゴリは削除できません。先に商品を移動するか削除してください。');
     S.cats.splice(ci, 1); S.undo = () => { S.cats.splice(Math.min(ci, S.cats.length), 0, c); };
     setDirty(); render(); snack(`カテゴリ「${c.name || '名前なし'}」を削除しました`, true);
+  }
+  else if (a === 'og-add') { it.opts = [...(it.opts || []), { name:'', choices:[], required:true, multi:false }]; setDirty(); render();
+    const rows = document.querySelectorAll(`.item[data-k="${it.k}"] .ogrow [data-og="name"]`); rows[rows.length - 1]?.focus(); }
+  else if (a === 'og-del') { it.opts.splice(+b.dataset.g, 1); setDirty(); render(); }
+  else if (a === 'og-copy') {
+    const others = c.items.filter(x => x !== it);
+    if (!others.length) return snack('同じカテゴリにほかの商品がありません。');
+    const before = others.map(x => x.opts);
+    others.forEach(x => { x.opts = JSON.parse(JSON.stringify(it.opts)); });
+    S.undo = () => others.forEach((x, i) => { x.opts = before[i]; });
+    setDirty(); render(); snack(`「${c.name}」の${others.length}品に同じ選択肢をコピーしました`, true);
   }
   else if (a === 'photo') { S.target = it; $('#file').value = ''; $('#file').click(); }
   else if (a === 'photo-clear') { it.img = ''; setDirty(); render(); }
@@ -396,9 +434,12 @@ $('#save').addEventListener('click', async () => {
     if (c.items.length && !c.name.trim()) return snack('カテゴリ名が空のカテゴリがあります。名前を入れてください。');
     if (c.items.some(it => !it.name.trim())) return snack(`「${c.name}」に商品名が空の商品があります。名前を入れるか削除してください。`);
     if (c.items.some(it => it.busy)) return snack('写真の保存が終わってから、もう一度押してください。');
+    const bad = c.items.find(it => (it.opts || []).some(g => !g.name.trim() || !(g.choices || []).length));
+    if (bad) return snack(`「${bad.name}」の選択肢に、項目名か選べるものが空のものがあります。入れるか削除してください。`);
   }
   const items = S.cats.flatMap(c => c.items.map(it => ({ id:it.id, group:c.group.trim(), cat:c.name.trim(), name:it.name.trim(), price:Number(it.price) || 0,
-    desc:it.desc, img:it.img, badge:it.badge.trim(), rec:it.rec, sold:it.sold, hidden:it.hidden })));
+    desc:it.desc, img:it.img, badge:it.badge.trim(), rec:it.rec, sold:it.sold, hidden:it.hidden,
+    opts:(it.opts || []).map(g => ({ name:g.name.trim(), choices:g.choices, required:g.required !== false, multi:!!g.multi })) })));
   S.saving = true; setDirty();
   try {
     const res = await call('saveMenu', { items });
@@ -429,7 +470,8 @@ function fill(menu){
       const key = (m.group || '') + '\u0001' + (m.cat || '');
       if (!map.has(key)) map.set(key, { name:m.cat || '', group:m.group || '', items:[] });
       map.get(key).items.push({ k:uid(), id:String(m.id), name:m.name || '', price:m.price ?? '', desc:m.desc || '', img:m.img || '', badge:m.badge || '',
-        rec:!!m.rec, sold:!!m.sold, hidden:!!m.hidden, open:open.has(String(m.id)) });
+        rec:!!m.rec, sold:!!m.sold, hidden:!!m.hidden, open:open.has(String(m.id)),
+        opts:Array.isArray(m.opts) ? m.opts.map(g => ({ name:g.name || '', choices:Array.isArray(g.choices) ? g.choices : [], required:g.required !== false, multi:!!g.multi })) : [] });
     });
     S.cats = [...map.values()];
 }
