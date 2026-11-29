@@ -144,6 +144,13 @@ button:disabled{cursor:default}
 .stepper{display:flex;align-items:center;gap:6px}
 .stepper button{width:44px;height:44px;border-radius:50%;background:var(--chip);font-size:22px;font-weight:700;line-height:1}
 .stepper output{min-width:34px;text-align:center;font-weight:900;font-size:18px}
+.og{margin-top:16px}
+.og p{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
+.og p em{font-style:normal;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--mute)}
+.og.miss p em{background:#4a2a22;color:#ffd9cf}
+.ogc{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ogc button{min-height:44px;padding:0 16px;border-radius:999px;background:var(--chip);color:#d9d3c7;font-weight:700;font-size:15px}
+.ogc button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .detail .stepper{justify-content:center;margin-top:18px}
 .row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #ffffff14}
 .row .t{flex:1;min-width:0}
@@ -161,6 +168,21 @@ button:disabled{cursor:default}
 .done svg{width:64px;height:64px;stroke:var(--accent);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .done h4{font-size:20px;font-weight:900;margin-top:10px}
 .done p{color:var(--mute);font-size:14px;margin-top:6px}
+.survey{position:fixed;inset:0;z-index:72;overflow-y:auto;background:var(--bg);padding:calc(24px + env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom))}
+.survey form{max-width:520px;margin:0 auto;display:grid;gap:18px}
+.survey h2{font-size:21px;font-weight:900}
+.survey .lead{color:var(--mute);font-size:14px;margin-top:-10px}
+.survey fieldset{border:0;padding:0;margin:0}
+.survey legend{font-size:15px;font-weight:700;margin-bottom:8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts button{min-height:44px;padding:0 16px;border-radius:999px;background:var(--chip);color:#d9d3c7;font-weight:700;font-size:15px}
+.opts button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:#d2ccc0;line-height:1.5}
+.consent input{flex:none;width:22px;height:22px;margin-top:1px;accent-color:var(--accent)}
+.survey .err{padding:10px 12px;border-radius:8px;background:#4a2a22;color:#ffd9cf;font-size:13.5px}
+.friend{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#06c75522;font-size:12.5px;color:#d9f5e3}
+.friend span{flex:1}
+.friend button{flex:none;min-height:36px;padding:0 14px;border-radius:99px;background:#06c755;color:#fff;font-weight:700;font-size:13px}
 .ended{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;background:var(--bg)}
 .ended svg{width:64px;height:64px;stroke:var(--accent);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .ended h2{font-size:22px;font-weight:900}
@@ -188,6 +210,7 @@ button:disabled{cursor:default}
   </div>
   <div class="pills" id="pills"></div>
   <div class="notice" id="noTable" hidden>卓番号を読み取れませんでした。卓上のQRコードをもう一度読み取ってください。</div>
+  <div class="friend" id="friend" hidden><span>LINEで友だち追加すると、お得なお知らせが届きます</span><button id="friendBtn">友だち追加</button></div>
   <div class="notice soft" id="demoNote" hidden>デモ表示中です(サンプルのメニューを表示しています)</div>
 </header>
 
@@ -215,6 +238,24 @@ button:disabled{cursor:default}
   <p>ご来店ありがとうございました。<br>追加でご注文される場合は、卓上のQRコードをもう一度読み取ってください。</p>
   <button class="primary" data-act="rescan">メニューを開き直す</button>
 </div>
+<div class="ended" id="lineGate" hidden role="dialog" aria-modal="true" aria-labelledby="lineTitle">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4C7 4 3 7.2 3 11.2c0 3.5 3.1 6.4 7.3 7l-.5 2.3 3.2-2.2c4.7-.3 8-3.4 8-7.1C21 7.2 17 4 12 4z"/></svg>
+  <h2 id="lineTitle">LINEでログインしています…</h2>
+  <p id="lineText">そのままお待ちください。</p>
+  <button class="primary" id="lineRetry" hidden>もう一度試す</button>
+</div>
+<div class="survey" id="survey" hidden role="dialog" aria-modal="true" aria-labelledby="surveyTitle">
+  <form id="surveyForm" novalidate>
+    <h2 id="surveyTitle">はじめにアンケートにご協力ください</h2>
+    <p class="lead">初回だけです。お店からのお知らせや、サービス向上に役立てます。</p>
+    <fieldset><legend>性別</legend><div class="opts" data-q="gender"></div></fieldset>
+    <fieldset><legend>年代</legend><div class="opts" data-q="age"></div></fieldset>
+    <fieldset><legend>このお店を知ったきっかけ</legend><div class="opts" data-q="source"></div></fieldset>
+    <label class="consent"><input type="checkbox" id="consent"> <span id="consentText"></span></label>
+    <p class="err" id="surveyErr" hidden></p>
+    <button class="primary" id="surveyGo" type="submit">回答してメニューを見る</button>
+  </form>
+</div>
 <div class="ended" id="closed" hidden role="dialog" aria-modal="true" aria-labelledby="closedTitle">
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5V12l3 2"/></svg>
   <h2 id="closedTitle">ただいまご案内の準備中です</h2>
@@ -231,7 +272,13 @@ const FBP = MODE === 'fb' ? import('./fb.js') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
-const TABLE = (new URLSearchParams(location.search).get('t') || (DEMO ? 'デモ' : '')).trim().slice(0, 20);
+/* 卓ID。LINEから開いたとき(liff.line.me 経由)は、最初は liff.state の中に入っている */
+const TABLE = (() => { const q = new URLSearchParams(location.search); let t = q.get('t');
+  if (!t && q.get('liff.state')) t = new URLSearchParams(q.get('liff.state').replace(/^[^?]*\?/, '')).get('t');
+  return (t || (DEMO ? 'デモ' : '')).trim().slice(0, 40); })();
+/* LINEログイン(Firebase版でLIFF_IDが設定されているとき) */
+const LIFF_ON = MODE === 'fb' && !!CFG.LIFF_ID;
+const LINE_REQ = LIFF_ON && CFG.LINE_REQUIRED !== false;
 
 /* ===== デモ用メニュー(GAS未設定のときだけ使う) ===== */
 const DEMO_MENU = [
@@ -301,7 +348,7 @@ const api = DEMO ? {
   },
   async bill(table){
     const lines = store.get('mo_demo_orders', []).filter(x => x.table === table && !x.call && !x.paid)
-      .map(x => ({ orderId:x.orderId, at:x.at, name:x.name, price:x.price || 0, qty:x.qty, served:!!x.served }));
+      .map(x => ({ orderId:x.orderId, at:x.at, name:x.name, price:x.price || 0, qty:x.qty, note:x.note || '', served:!!x.served }));
     return { ok:true, lines, total:lines.reduce((a, l) => a + l.price * l.qty, 0) };
   }
 } : MODE === 'fb' ? {   /* Firebase版:QRに入っている卓ID・今の来店の区切りで送る */
@@ -321,17 +368,20 @@ async function post(body){
 
 /* ===== 状態 ===== */
 const CART_KEY = 'mo_cart_' + TABLE;
-const S = { menu:[], sig:'', group:'all', cart:{}, draft:null, pendingId:null, sending:false, view:null, tbl:null, session:null, ended:false, cartSession:null };
+const S = { menu:[], sig:'', group:'all', cart:{}, draft:null, pendingId:null, sending:false, view:null, tbl:null, session:null, ended:false, cartSession:null, lineReady:!LINE_REQ, lineUid:'' };
 (() => { const c = store.get(CART_KEY, null); if (c && Date.now() - c.at < 2 * 3600e3) { S.cart = c.lines || {}; S.cartSession = c.session || null; } })();
 /* 注文できる状態か(Firebase版は卓の情報が届いていて、会計済になっていないこと) */
-const canOrder = () => !!TABLE && (MODE !== 'fb' || (!!S.tbl && S.tbl.open && !S.ended && S.session !== null));
+const canOrder = () => !!TABLE && S.lineReady && (MODE !== 'fb' || (!!S.tbl && S.tbl.open && !S.ended && S.session !== null));
 const tableName = () => MODE === 'fb' ? (S.tbl ? S.tbl.name : '') : TABLE;
 const byId = id => S.menu.find(m => m.id === id);
-const cartLines = () => Object.values(S.cart).filter(l => byId(l.id));
+/* カートは「商品+選んだ選択肢+メモ」ごとに分ける(同じ商品でも水割りとソーダ割は別の行) */
+const cartLines = () => Object.entries(S.cart).map(([key, l]) => ({ ...l, key })).filter(l => byId(l.id));
+const cartKey = (id, opts, memo) => [id, (opts || []).join('/'), memo || ''].join('|');
+const lineNote = l => [...(l.opts || []), l.memo || (l.opts ? '' : l.note || '')].filter(Boolean).join(' / ').slice(0, 60);
 const cartCount = () => cartLines().reduce((a, l) => a + l.qty, 0);
 const cartTotal = () => cartLines().reduce((a, l) => a + l.qty * byId(l.id).price, 0);
 function saveCart(){ S.pendingId = null; store.set(CART_KEY, { at:Date.now(), lines:S.cart, session:S.session }); renderCartbar(); updateDots(); }
-function setQty(id, q){ if (q <= 0) delete S.cart[id]; else S.cart[id] = { ...(S.cart[id] || { id, note:'' }), qty:Math.min(q, 99) }; saveCart(); }
+function setQty(key, q){ if (!S.cart[key]) return; if (q <= 0) delete S.cart[key]; else S.cart[key] = { ...S.cart[key], qty:Math.min(q, 99) }; saveCart(); }
 
 /* ===== 描画 ===== */
 /* 品名を1列5文字までの縦書きに割り付ける(長い品名は最大3列) */
@@ -380,7 +430,7 @@ function card(m){
 }
 function updateDots(){
   document.querySelectorAll('.item').forEach(el => {
-    const q = S.cart[el.dataset.id]?.qty || 0, d = el.querySelector('.qty-dot');
+    const q = cartLines().filter(l => l.id === el.dataset.id).reduce((a, l) => a + l.qty, 0), d = el.querySelector('.qty-dot');
     d.hidden = !q; d.textContent = q;
   });
 }
@@ -403,12 +453,15 @@ function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add
 
 function openItem(id){
   const m = byId(id); if (!m || m.sold) return;
-  S.view = 'item'; S.draft = { id, qty:1 };
+  S.view = 'item'; S.draft = { id, qty:1, sel:{} };
+  const groups = (m.opts || []).filter(g => g && g.name && (g.choices || []).length);
   sheet('商品を追加', `<div class="detail">
       <span class="photo">${tile(m, 800)}</span>
       <h4>${esc(m.name)}</h4><p class="pr">${price(m.price)}</p>
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ''}
-      ${CFG.ALLOW_NOTE ? `<label class="note">お店へのメモ(任意)<input id="note" maxlength="40" placeholder="例:氷なし" value="${esc(S.cart[id]?.note || '')}"></label>` : ''}
+      ${groups.map((g, gi) => `<div class="og" data-g="${gi}"><p>${esc(g.name)}<em>${g.required === false ? (g.multi ? '任意・複数可' : '任意') : (g.multi ? '必須・複数可' : '必須')}</em></p>
+        <div class="ogc">${g.choices.map((c, ci) => `<button data-act="opt" data-g="${gi}" data-c="${ci}" aria-pressed="false">${esc(c)}</button>`).join('')}</div></div>`).join('')}
+      ${CFG.ALLOW_NOTE ? `<label class="note">お店へのメモ(任意)<input id="note" maxlength="40" placeholder="例:氷なし"></label>` : ''}
       <div class="stepper"><button data-act="d-dec" aria-label="減らす">−</button><output id="dQty">1</output><button data-act="d-inc" aria-label="増やす">＋</button></div>
     </div>`,
     `<button class="primary" data-act="add">カートに入れる<span id="dSum">${price(m.price)}</span></button>`);
@@ -417,9 +470,23 @@ function draftStep(d){
   S.draft.qty = Math.max(1, Math.min(99, S.draft.qty + d));
   $('#dQty').textContent = S.draft.qty; $('#dSum').innerHTML = price(S.draft.qty * byId(S.draft.id).price);
 }
+/* 選択肢を選ぶ(1つだけ選ぶ項目は押し直しで切り替え、複数選べる項目はオン/オフ) */
+function pickOpt(gi, ci){
+  const g = byId(S.draft.id).opts[gi], cur = S.draft.sel[gi] || [];
+  S.draft.sel[gi] = g.multi ? (cur.includes(ci) ? cur.filter(x => x !== ci) : [...cur, ci]) : (cur[0] === ci && g.required === false ? [] : [ci]);
+  document.querySelectorAll(`.og[data-g="${gi}"] button`).forEach(b => b.setAttribute('aria-pressed', S.draft.sel[gi].includes(Number(b.dataset.c))));
+  document.querySelector(`.og[data-g="${gi}"]`).classList.remove('miss');
+}
 function addDraft(){
-  const { id, qty } = S.draft, note = $('#note') ? $('#note').value.trim() : (S.cart[id]?.note || '');
-  S.cart[id] = { id, qty:Math.min((S.cart[id]?.qty || 0) + qty, 99), note };
+  const { id, qty, sel } = S.draft, m = byId(id), groups = m.opts || [];
+  const miss = groups.map((g, gi) => g && g.name && (g.choices || []).length && g.required !== false && !(sel[gi] || []).length ? gi : -1).filter(gi => gi >= 0);
+  if (miss.length) {
+    miss.forEach(gi => document.querySelector(`.og[data-g="${gi}"]`)?.classList.add('miss'));
+    return toast(`「${groups[miss[0]].name}」を選んでください`);
+  }
+  const opts = groups.flatMap((g, gi) => (sel[gi] || []).sort((a, b) => a - b).map(ci => g.choices[ci]));
+  const memo = $('#note') ? $('#note').value.trim() : '', key = cartKey(id, opts, memo);
+  S.cart[key] = { id, opts, memo, qty:Math.min((S.cart[key]?.qty || 0) + qty, 99) };
   saveCart(); closeSheet(); toast('カートに入れました');
 }
 
@@ -428,8 +495,8 @@ function openCart(msg){
   if (!lines.length) { closeSheet(); if (msg) toast(msg); return; }
   S.view = 'cart';
   sheet('ご注文内容', lines.map(l => { const m = byId(l.id); return `<div class="row">
-      <div class="t"><b>${esc(m.name)}</b><small>${yen(m.price)}${l.note ? ' / ' + esc(l.note) : ''}</small></div>
-      <div class="stepper"><button data-act="dec" data-id="${esc(l.id)}" aria-label="減らす">−</button><output>${l.qty}</output><button data-act="inc" data-id="${esc(l.id)}" aria-label="増やす">＋</button></div>
+      <div class="t"><b>${esc(m.name)}</b><small>${yen(m.price)}${lineNote(l) ? ' / ' + esc(lineNote(l)) : ''}</small></div>
+      <div class="stepper"><button data-act="dec" data-id="${esc(l.key)}" aria-label="減らす">−</button><output>${l.qty}</output><button data-act="inc" data-id="${esc(l.key)}" aria-label="増やす">＋</button></div>
     </div>`; }).join('')
     + `${totals(cartTotal(), '合計')}
        <p class="hint">お会計はお帰りの際にレジでお願いします。</p>
@@ -444,12 +511,13 @@ async function sendOrder(){
   const orderId = S.pendingId || uid();
   let res, failed = '';
   try {
-    res = await api.order({ table:TABLE, orderId, retry:!!S.pendingId, items:lines.map(l => ({ id:l.id, qty:l.qty, note:l.note || '' })) });
+    res = await api.order({ table:TABLE, orderId, retry:!!S.pendingId, items:lines.map(l => ({ id:l.id, qty:l.qty, note:lineNote(l) })) });
   } catch (e) { failed = '送信できませんでした。電波の良い場所でもう一度「注文を確定する」を押してください。'; }
   S.sending = false;
   if (failed) { S.pendingId = orderId; return openCart(failed); }
   if (res.ended) return showEnded();
   if (res.ok) {
+    if (S.lineUid) FBP.then(fb => fb.recordOrder(S.lineUid, { session:S.session, amount:lines.reduce((a, l) => a + l.qty * byId(l.id).price, 0) })).catch(() => {});   /* 来店回数・注文額を顧客情報に記録 */
     S.cart = {}; saveCart(); S.view = 'done';
     return sheet('', `<div class="done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
       <h4>注文を送信しました</h4><p>ご用意ができ次第お持ちします。</p></div>`,
@@ -457,7 +525,7 @@ async function sendOrder(){
   }
   if (res.unavailable && res.unavailable.length) {
     const names = res.unavailable.map(id => byId(id)?.name).filter(Boolean).join('、');
-    res.unavailable.forEach(id => delete S.cart[id]); saveCart(); if (MODE !== 'fb') loadMenu();
+    cartLines().filter(l => res.unavailable.includes(l.id)).forEach(l => delete S.cart[l.key]); saveCart(); if (MODE !== 'fb') loadMenu();
     return openCart(`${names || '一部の商品'} は売り切れのためカートから外しました。内容をご確認ください。`);
   }
   openCart(res.error || '注文を受け付けられませんでした。スタッフにお声がけください。');
@@ -480,7 +548,7 @@ async function openHistory(){
   res.lines.forEach(l => { const k = l.orderId || l.at; if (!orders.has(k)) orders.set(k, []); orders.get(k).push(l); });
   const body = [...orders.values()].map(ls =>
       `<p class="when">${new Date(ls[0].at).toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' })} のご注文</p>`
-      + ls.map(l => `<div class="row"><div class="t"><b>${esc(l.name)}${l.served ? '' : '<span class="wait">準備中</span>'}</b><small>${yen(l.price)} × ${l.qty}</small></div><span class="amt">${yen(l.price * l.qty)}</span></div>`).join('')).join('')
+      + ls.map(l => `<div class="row"><div class="t"><b>${esc(l.name)}${l.served ? '' : '<span class="wait">準備中</span>'}</b><small>${yen(l.price)} × ${l.qty}${l.note ? ' / ' + esc(l.note) : ''}</small></div><span class="amt">${yen(l.price * l.qty)}</span></div>`).join('')).join('')
     + `${totals(res.total, 'お会計金額')}
        <p class="hint">この卓のご注文をまとめて表示しています。お会計はレジで、卓番号「${esc(tableName())}」をお伝えください。</p>`;
   sheet(title, body);
@@ -509,6 +577,7 @@ document.addEventListener('click', e => {
   else if (a === 'cart') openCart();
   else if (a === 'inc') { setQty(id, (S.cart[id]?.qty || 0) + 1); openCart(); }
   else if (a === 'dec') { setQty(id, (S.cart[id]?.qty || 0) - 1); openCart(); }
+  else if (a === 'opt') pickOpt(Number(el.dataset.g), Number(el.dataset.c));
   else if (a === 'send') sendOrder();
   else if (a === 'history') openHistory();
   else if (a === 'call') openCall();
@@ -594,11 +663,97 @@ function onTable(t){
   } else if (t.session !== S.session || !t.open) showEnded();   /* 会計済・空席になった */
   else if (S.ended) hideEnded();
 }
+/* ===== LINEログインと初回アンケート ===== */
+const loadScript = src => new Promise((ok, ng) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ng(new Error('LINEの部品を読み込めませんでした')); document.head.appendChild(s); });
+function lineGate(state, text){
+  const g = $('#lineGate'); g.hidden = state === 'off';
+  document.body.style.overflow = state === 'off' ? '' : 'hidden';
+  if (state === 'off') return;
+  $('#lineTitle').textContent = state === 'error' ? 'LINEでログインできませんでした' : 'LINEでログインしています…';
+  $('#lineText').textContent = text || (state === 'error' ? '電波の良い場所で、もう一度お試しください。' : 'そのままお待ちください。');
+  $('#lineRetry').hidden = state !== 'error';
+}
+$('#lineRetry').addEventListener('click', () => location.reload());
+async function lineStart(){
+  if (LINE_REQ) lineGate('loading');
+  try {
+    await loadScript('https://static.line-scdn.net/liff/edge/2/sdk.js');
+    await liff.init({ liffId:CFG.LIFF_ID });
+    if (!liff.isLoggedIn()) {
+      if (!LINE_REQ) return;   /* 任意のときはログインせずに注文できる */
+      liff.login({ redirectUri:location.href }); return;
+    }
+    const fb = await FBP, sub = (liff.getDecodedIDToken() || {}).sub;
+    let uid = fb.myUid(), name = '', picture = '';
+    if (!sub || uid !== 'line_' + sub) {   /* まだFirebaseにLINEでログインしていなければ、GASで確認して鍵を受け取る */
+      const r = await (await fetch(CFG.GAS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ action:'lineAuth', idToken:liff.getIDToken() }) })).json();
+      if (!r.ok && r.expired) { liff.logout(); liff.login({ redirectUri:location.href }); return; }   /* LINEのログイン期限切れ */
+      if (!r.ok) throw new Error(r.error);
+      uid = await fb.signInLine(r.token); name = r.name; picture = r.picture;
+    } else {
+      const p = await liff.getProfile().catch(() => ({})); name = p.displayName || ''; picture = p.pictureUrl || '';
+    }
+    S.lineUid = uid;
+    const c = await fb.getCustomer(uid);
+    if (!c) { lineGate('off'); return openSurvey(name, picture); }
+    if ((name && name !== c.lineName) || (picture && picture !== c.picture)) fb.updateProfile(uid, { lineName:name || c.lineName || '', picture:picture || c.picture || '' }).catch(() => {});
+    lineDone();
+  } catch (e) {
+    console.error(e);
+    if (LINE_REQ) lineGate('error', e && e.message && /[ぁ-んァ-ン一-龥]/.test(e.message) ? e.message : '');
+  }
+}
+async function lineDone(){
+  S.lineReady = true; lineGate('off'); renderCartbar();
+  /* 友だちでなければ「友だち追加」ボタンを出す */
+  if (CFG.LINE_OA_ID) try { const f = await liff.getFriendship(); $('#friend').hidden = !!f.friendFlag; } catch (e) {}
+}
+$('#friendBtn').addEventListener('click', () => {
+  const url = 'https://line.me/R/ti/p/' + encodeURIComponent(CFG.LINE_OA_ID);
+  if (window.liff && liff.isInClient && liff.isInClient()) liff.openWindow({ url, external:false }); else location.href = url;
+});
+const QS = {
+  gender:['男性', '女性', '回答しない'],
+  age:['10代', '20代', '30代', '40代', '50代', '60代以上'],
+  source:['Instagram', 'Google検索・マップ', 'グルメサイト', '友人・知人の紹介', '通りがかり', '出汁と卵(昼)', 'その他']
+};
+const ANS = {}; let profile = {};
+function openSurvey(name, picture){
+  profile = { lineName:name || '', picture:picture || '' };
+  document.querySelectorAll('#survey .opts').forEach(box => {
+    const q = box.dataset.q;
+    box.innerHTML = QS[q].map(v => `<button type="button" data-v="${esc(v)}" aria-pressed="${ANS[q] === v}">${esc(v)}</button>`).join('');
+  });
+  $('#consentText').textContent = `回答内容とLINEのお名前・プロフィール画像を、${CFG.SHOP_NAME}からのお知らせやサービス向上のために利用することに同意します。`;
+  $('#survey').hidden = false; document.body.style.overflow = 'hidden';
+}
+$('#survey').addEventListener('click', e => {
+  const b = e.target.closest('.opts button'); if (!b) return;
+  const q = b.parentElement.dataset.q; ANS[q] = b.dataset.v;
+  b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+$('#surveyForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const miss = Object.keys(QS).filter(q => !ANS[q]);
+  const err = t => { $('#surveyErr').hidden = false; $('#surveyErr').textContent = t; };
+  if (miss.length) return err('まだ選ばれていない質問があります。すべての質問に答えてください。');
+  if (!$('#consent').checked) return err('利用への同意にチェックを入れてください。');
+  $('#surveyGo').disabled = true; $('#surveyErr').hidden = true;
+  try {
+    const fb = await FBP;
+    await fb.createCustomer(S.lineUid, { ...profile, ...ANS, consent:true, consentAt:new Date() });
+    $('#survey').hidden = true; document.body.style.overflow = '';
+    lineDone();
+  } catch (er) { err('送信できませんでした。電波の良い場所で、もう一度押してください。'); }
+  $('#surveyGo').disabled = false;
+});
+
 if (MODE === 'fb') {
   /* Firebase版:メニュー・売り切れの変更が即座に届く */
   if (TABLE) FBP.then(fb => fb.watchTable(TABLE, onTable)).catch(() => {});
-  FBP.then(fb => { fb.watchMenu(list => { if (list.length) applyMenu(list); else if (!S.menu.length) $('#list').innerHTML = '<p class="state">メニューの準備中です。スタッフにお声がけください。</p>'; }, menuFail); fb.anon().catch(() => {}); })
+  FBP.then(fb => { fb.watchMenu(list => { if (list.length) applyMenu(list); else if (!S.menu.length) $('#list').innerHTML = '<p class="state">メニューの準備中です。スタッフにお声がけください。</p>'; }, menuFail); if (!LIFF_ON) fb.anon().catch(() => {}); })
      .catch(async e => { console.error(e); menuFail(); const why = await fbWhy(e); if (!S.menu.length) $('#list').insertAdjacentHTML('beforeend', '<p class="state" style="padding-top:0;font-size:12px">' + esc(why) + '</p>'); });
+  if (LIFF_ON) lineStart();
 } else {
   loadMenu();
   setInterval(() => { if (!document.hidden) loadMenu(); }, 60000);   /* 売り切れの反映 */
