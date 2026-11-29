@@ -16,3 +16,5 @@ window.MO_CONFIG = {
   WARN_MIN: 10,             // 注文からこの分数を過ぎると経過時間が黄色に
   LATE_MIN: 20              // この分数を過ぎると赤に
 };
+LIFF_ID: '2001234567-AbCdEfGh',   // ④で控えたLIFF ID
+LINE_OA_ID: '@123abcde',          // ⑥で控えたベーシックID
