@@ -97,6 +97,8 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 .snack button{flex:none;min-height:46px;padding:0 18px;border-radius:10px;background:#231f1a;color:#f6f2e9;font-weight:900}
 .addbtn{min-height:46px;padding:0 18px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:15px}
 .dbtns{display:flex;gap:10px;padding:14px 18px 0}
+.detail .rcb{padding:14px 18px 12px}
+#rcSheet{z-index:40}
 .dbtns button{flex:1;min-height:48px;border-radius:10px;background:var(--chip);font-weight:700;font-size:15px}
 
 /* 注文・席料の入力 */
@@ -146,6 +148,50 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 .pkg span{min-width:5em;font-size:13px;font-weight:700;color:var(--mute)}
 .pkb{display:flex;gap:10px}
 .entry .err{margin-top:12px;padding:10px 12px;border-radius:8px;background:#4f2a21;color:#ffd9cf;font-size:14px;font-weight:700}
+/* ===== レシート・領収書 ===== */
+.rc{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+@media (min-width:900px){.rc{grid-template-columns:minmax(0,380px) minmax(0,1fr)}}
+.rcf{display:grid;gap:12px}
+.rcf label{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--mute)}
+.rcf input,.rcf select{min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--text);font:inherit;font-size:16px}
+.rcf .ck{display:flex;align-items:center;gap:10px;font-weight:500;font-size:14px;color:var(--text)}
+.rcf .ck input{width:20px;height:20px;min-height:0;accent-color:var(--accent)}
+.rcf .note{font-size:12px;font-weight:500;color:var(--mute);line-height:1.6}
+.rcf .warn2{padding:10px 12px;border-radius:8px;background:#4f3a1c;color:#ffe2b0;font-size:13px;font-weight:700;line-height:1.6}
+.rcset{display:grid;gap:12px;padding:14px;border-radius:12px;background:var(--panel)}
+.rcset h4{font-size:15px;font-weight:900}
+.paperwrap{background:#0f0e0d;border-radius:12px;padding:18px;display:flex;justify-content:center;overflow-x:auto}
+.paper{background:#fff;color:#111;box-shadow:0 2px 12px #0008}
+.hlist{display:grid;gap:8px;margin-top:12px}
+.hrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--panel)}
+.hrow .hm{font-weight:900;font-size:17px;width:4em}
+.hrow .tb{flex:1;font-size:14px;color:var(--mute)}
+.hrow .tb b{color:var(--text);font-size:16px;margin-right:8px}
+.hrow .am{font-weight:900;font-size:17px}
+.hrow button{min-height:42px;padding:0 14px;border-radius:9px;background:var(--chip);font-weight:700;font-size:14px}
+/* 紙の中身(画面のプレビューと印刷で共通) */
+.rp{font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;font-size:9.5pt;line-height:1.45;color:#111;padding:5mm 4mm;margin:0 auto}
+.rp.w58{width:48mm}.rp.w80{width:72mm}.rp.wA4{width:150mm;font-size:11pt;padding:12mm}
+.rp .c{text-align:center}.rp .r{text-align:right}
+.rp .shop{font-size:1.45em;font-weight:900;letter-spacing:.06em}
+.rp .sub{font-size:.85em}
+.rp hr{border:0;border-top:1px dashed #111;margin:2.5mm 0}
+.rp .ln{display:flex;justify-content:space-between;gap:2mm}
+.rp .ln span:first-child{min-width:0;overflow-wrap:anywhere}
+.rp .ln span:last-child{flex:none}
+.rp .opt{font-size:.82em;padding-left:3mm;color:#333}
+.rp .big{font-size:1.25em;font-weight:900}
+.rp .ttl{font-size:1.7em;font-weight:900;letter-spacing:.5em;text-align:center;padding-left:.5em}
+.rp .re{font-size:.8em;border:1px solid #111;padding:0 1.5mm;margin-left:2mm;letter-spacing:0;vertical-align:middle}
+.rp .to{border-bottom:1px solid #111;padding:4mm 0 1mm;font-size:1.15em}
+.rp .amt{font-size:1.9em;font-weight:900;text-align:center;border-top:1.5px solid #111;border-bottom:1.5px solid #111;padding:2mm 0;margin:3mm 0 2mm}
+.rp .stamp{width:20mm;height:20mm;border:1px dashed #111;font-size:.75em;display:grid;place-items:center;margin:2mm 0 0 auto;color:#555}
+#printArea{display:none}
+@media print{
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block}
+  html,body{background:#fff!important}
+}
 @media (prefers-reduced-motion:reduce){.snack{transition:none}}
 </style>
 </head>
@@ -154,6 +200,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 <header class="bar">
   <h1 id="shopName"></h1>
   <p class="count">未会計<b id="nTables">0</b>卓 / 合計<b id="nSum">0円</b></p>
+  <button class="tbtn" id="histBtn">会計履歴・領収書</button>
   <button class="tbtn" id="soldBtn" hidden>売切の設定</button>
   <button class="addbtn" id="entryBtn" hidden>＋ 注文・席料を入力</button>
   <p class="stat" id="stat">接続中…</p>
@@ -205,6 +252,50 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   </div>
   <footer><p id="eSummary"></p><button class="addbtn" id="eSend" disabled>追加する</button></footer>
 </div>
+
+<div class="entry" id="rcSheet" hidden role="dialog" aria-modal="true" aria-labelledby="rcTitle">
+  <header><h2 id="rcTitle">レシート・領収書</h2><button class="x" data-rclose aria-label="閉じる">✕</button></header>
+  <div class="body">
+    <div class="rc">
+      <div class="rcf">
+        <div class="tabs" id="rcTabs" role="group" aria-label="発行するもの" style="margin-top:0"><button data-kind="receipt" aria-pressed="true">レシート</button><button data-kind="ryoshu" aria-pressed="false">領収書</button></div>
+        <div id="rcRyo" hidden style="display:grid;gap:12px">
+          <label>宛名(空欄なら「上様」)<input id="rcTo" maxlength="40" placeholder="例:株式会社〇〇"></label>
+          <label>但し書き<input id="rcFor" maxlength="30"></label>
+          <label class="ck"><input type="checkbox" id="rcRe"> 「再発行」と印字する</label>
+        </div>
+        <div id="rcRec" style="display:grid;gap:12px">
+          <label>お預り金額(任意。入れるとお釣りを印字します)<input id="rcPaid" inputmode="numeric" placeholder="例:10000"></label>
+        </div>
+        <p class="warn2" id="rcWarn" hidden></p>
+        <button class="addbtn" id="rcPrint" style="min-height:54px;font-size:17px">印刷する</button>
+        <p class="note">印刷の画面で、使うプリンター(AirPrint対応のレシートプリンターや普通のプリンター)を選んでください。プリンターの代わりに「PDFとして保存」も選べます。</p>
+        <button class="tbtn" id="rcSetBtn">お店の情報・紙の幅を設定</button>
+        <div class="rcset" id="rcSet" hidden>
+          <h4>レシート・領収書に印字する内容</h4>
+          <label>店名<input id="sName" maxlength="40"></label>
+          <label>住所<input id="sAddr" maxlength="80" placeholder="例:愛知県常滑市〇〇町1-2"></label>
+          <label>電話番号<input id="sTel" maxlength="20" inputmode="tel" placeholder="例:0569-00-0000"></label>
+          <label>インボイスの登録番号<input id="sReg" maxlength="14" placeholder="例:T1234567890123"></label>
+          <label>但し書きの初期値<input id="sFor" maxlength="30" placeholder="お食事代として"></label>
+          <label>紙の幅<select id="sWidth"><option value="w80">80mm(レシートプリンター)</option><option value="w58">58mm(小型レシートプリンター)</option><option value="wA4">A4など普通の用紙</option></select></label>
+          <p class="note">登録番号を入れると、インボイス制度の「適格簡易請求書」として使えるレシート・領収書になります(登録番号・取引日・内容・税率ごとの金額と消費税額を印字します)。</p>
+          <button class="addbtn" id="rcSave">保存する</button>
+        </div>
+      </div>
+      <div class="paperwrap"><div class="paper" id="rcPaper"></div></div>
+    </div>
+  </div>
+</div>
+<div class="entry" id="histSheet" hidden role="dialog" aria-modal="true" aria-labelledby="histTitle">
+  <header><h2 id="histTitle">会計履歴</h2><button class="x" data-hclose aria-label="閉じる">✕</button></header>
+  <div class="body">
+    <div class="rcf" style="max-width:360px"><label>営業日<input type="date" id="hDate"></label></div>
+    <p class="note" style="margin-top:8px;color:var(--mute);font-size:13px">会計済にしたお会計の一覧です。あとからレシート・領収書を発行できます。</p>
+    <div class="hlist" id="hList"></div>
+  </div>
+</div>
+<div id="printArea"></div>
 
 <div class="snack" id="snack" role="status"><span id="snackText"></span><button id="snackBtn" hidden>取り消す</button></div>
 
@@ -337,6 +428,7 @@ function render(){
     ${TAX_PM ? `<div class="sumrow first"><span>小計(税抜)</span><span>${yen(t.total)}</span></div><div class="sumrow"><span>消費税(${TAX_PM / 10}%)</span><span>${yen(taxOf(t.total))}</span></div>` : ''}
     <div class="total"><span>お会計金額${TAX_PM ? '(税込)' : ''}</span><b>${yen(incl(t.total))}</b></div>
     ${waiting ? `<p class="warn">まだ提供していない商品が${waiting}品あります。</p>` : ''}
+    <div class="dbtns rcb"><button data-rcpt="receipt">レシート</button><button data-rcpt="ryoshu">領収書</button></div>
     <button class="pay" data-pay${S.paying ? ' disabled' : ''}>${S.paying ? '処理中…' : '会計済にする'}</button>
     <p class="hint">会計済にすると、この卓の注文履歴と金額が0に戻り、卓は空席になります。次のお客様はホール画面で「案内」を押すまで注文できません。お会計のたびに押してください。</p>`;
 }
@@ -347,6 +439,7 @@ $('#tables').addEventListener('click', e => {
 $('#detail').addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { S.sel = null; render(); }
   else if (e.target.closest('[data-pay]')) pay();
+  else if (e.target.closest('[data-rcpt]')) { const t = S.tables.find(x => x.table === S.sel); if (t) openReceipt({ table:t.table, lines:t.lines, at:Date.now(), no:'' }, e.target.closest('[data-rcpt]').dataset.rcpt); }
   else if (e.target.closest('[data-add]')) { const t = S.tables.find(x => x.table === S.sel); openEntry(t && t.lines.find(l => l.tableId)?.tableId, e.target.closest('[data-add]').dataset.add); }
 });
 
@@ -464,7 +557,7 @@ $('#eSend').addEventListener('click', async () => {
     $('#eErr').hidden = false; $('#eErr').textContent = er && er.message && !/^[a-z-]+$/.test(er.message) ? er.message : '送信できませんでした。通信状況を確認して、もう一度押してください。';
   }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#entry').hidden) closeEntry(); if (e.key === 'Escape' && !$('#soldSheet').hidden) { $('#soldSheet').hidden = true; document.body.style.overflow = ''; } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; return; } if (e.key === 'Escape' && !$('#entry').hidden) closeEntry(); if (e.key === 'Escape' && !$('#soldSheet').hidden) { $('#soldSheet').hidden = true; document.body.style.overflow = ''; } });
 
 /* ===== 会計済 / 取り消し ===== */
 async function pay(){
@@ -475,8 +568,9 @@ async function pay(){
     S.paying = false;
     if (!res.ok) { if (res.auth) return openGate(res.error); await poll(); render(); return snack(res.error || '会計済にできませんでした。'); }
     S.last = { table:t.table, stamp:res.stamp, ids:res.ids, before:res.before };
+    S.lastPaid = { table:t.table, lines:t.lines, at:Date.now(), no:String(res.stamp || '') };
     S.tables = S.tables.filter(x => x.table !== t.table); S.sel = null; render();
-    snack(`卓${t.table} を会計済にしました(${TAX_PM ? '税込 ' : ''}${yen(incl(t.total))})`, true);
+    snack(`卓${t.table} を会計済にしました(${TAX_PM ? '税込 ' : ''}${yen(incl(t.total))})。レシート・領収書は「会計履歴・領収書」から出せます`, true);
   } catch (e) { S.paying = false; render(); snack('会計済にできませんでした。通信状況を確認して、もう一度押してください。'); }
 }
 $('#snackBtn').addEventListener('click', async () => {
@@ -488,6 +582,130 @@ function snack(text, undo){
   $('#snackText').textContent = text; $('#snackBtn').hidden = !undo; $('#snack').classList.add('on');
   clearTimeout(snack.t); snack.t = setTimeout(() => { $('#snack').classList.remove('on'); if (undo) S.last = null; }, undo ? 10000 : 4500);
 }
+
+/* ===== レシート・領収書 ===== */
+const RC_KEY = 'mo_receipt';
+const RC = { data:null, kind:'receipt', set:Object.assign({ name:'', addr:'', tel:'', reg:'', tadashi:'お食事代として', width:'w80' }, store.get(RC_KEY, {})) };
+const pad = n => String(n).padStart(2, '0');
+const ymd = t => { const d = new Date(t); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${'日月火水木金土'[d.getDay()]})`; };
+const hms = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const rcNo = r => r.no ? String(r.no).slice(-8).toUpperCase() : (() => { const d = new Date(r.at); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${r.table}-${pad(d.getHours())}${pad(d.getMinutes())}`; })();
+function rcItems(lines){   /* 同じ商品・単価・選択肢はまとめる */
+  const m = new Map();
+  lines.forEach(l => { const k = [l.id, l.price, l.name, l.note || ''].join('|'), a = m.get(k) || { name:l.name, note:l.note || '', price:l.price, qty:0 }; a.qty += l.qty; m.set(k, a); });
+  return [...m.values()];
+}
+function rcHtml(){
+  const r = RC.data, st = RC.set, shop = st.name || CFG.SHOP_NAME, total = r.lines.reduce((a, l) => a + l.price * l.qty, 0);
+  const tax = taxOf(total), sum = total + tax, rate = TAX_PM / 10, reg = st.reg ? `<div>登録番号 ${esc(st.reg)}</div>` : '';
+  const foot = `<div class="sub">${st.addr ? esc(st.addr) + '<br>' : ''}${st.tel ? 'TEL ' + esc(st.tel) : ''}</div>`;
+  if (RC.kind === 'ryoshu') {
+    const to = $('#rcTo').value.trim(), fr = $('#rcFor').value.trim();
+    return `<div class="rp ${st.width}">
+      <div class="ttl">領収書${$('#rcRe').checked ? '<span class="re">再発行</span>' : ''}</div>
+      <div class="ln sub" style="margin-top:2mm"><span>No. ${esc(rcNo(r))}</span><span>${ymd(r.at)}</span></div>
+      <div class="to">${esc(to || '上')} 様</div>
+      <div class="amt">¥${sum.toLocaleString('ja-JP')} -</div>
+      <div>但し ${esc(fr || 'お食事代として')}</div>
+      <div class="sub">上記正に領収いたしました</div>
+      ${TAX_PM ? `<hr><div class="sub">内訳</div><div class="ln"><span>${rate}%対象(税抜)</span><span>¥${total.toLocaleString('ja-JP')}</span></div><div class="ln"><span>消費税(${rate}%)</span><span>¥${tax.toLocaleString('ja-JP')}</span></div>` : ''}
+      ${total >= 50000 ? '<div class="stamp">収入印紙</div>' : ''}
+      <hr><div class="shop" style="font-size:1.2em">${esc(shop)}</div>${foot}${reg}
+    </div>`;
+  }
+  const paid = Number(String($('#rcPaid').value).replace(/[^\d]/g, '')) || 0;
+  return `<div class="rp ${st.width}">
+    <div class="c shop">${esc(shop)}</div>
+    <div class="c">${foot}${reg}</div>
+    <hr>
+    <div class="ln"><span>${ymd(r.at)} ${hms(r.at)}</span><span>卓 ${esc(r.table)}</span></div>
+    <div class="sub">No. ${esc(rcNo(r))}</div>
+    <hr>
+    ${rcItems(r.lines).map(a => `<div class="ln"><span>${esc(a.name)}</span><span>¥${(a.price * a.qty).toLocaleString('ja-JP')}</span></div>
+      ${a.note ? `<div class="opt">${esc(a.note)}</div>` : ''}${a.qty > 1 ? `<div class="opt">@${a.price.toLocaleString('ja-JP')} × ${a.qty}</div>` : ''}`).join('')}
+    <hr>
+    ${TAX_PM ? `<div class="ln"><span>小計(税抜)</span><span>¥${total.toLocaleString('ja-JP')}</span></div>
+    <div class="ln sub"><span>(${rate}%対象 ¥${total.toLocaleString('ja-JP')})</span><span></span></div>
+    <div class="ln"><span>消費税(${rate}%)</span><span>¥${tax.toLocaleString('ja-JP')}</span></div>` : ''}
+    <div class="ln big"><span>合計</span><span>¥${sum.toLocaleString('ja-JP')}</span></div>
+    ${paid ? `<div class="ln"><span>お預り</span><span>¥${paid.toLocaleString('ja-JP')}</span></div><div class="ln"><span>お釣り</span><span>¥${Math.max(paid - sum, 0).toLocaleString('ja-JP')}</span></div>` : ''}
+    <hr><div class="c sub">ご来店ありがとうございました</div>
+  </div>`;
+}
+function rcRender(){
+  document.querySelectorAll('#rcTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === RC.kind));
+  $('#rcRyo').hidden = RC.kind !== 'ryoshu'; $('#rcRec').hidden = RC.kind !== 'receipt';
+  $('#rcRyo').style.display = RC.kind === 'ryoshu' ? 'grid' : 'none'; $('#rcRec').style.display = RC.kind === 'receipt' ? 'grid' : 'none';
+  const w = !RC.set.reg ? '登録番号が未設定です。「お店の情報・紙の幅を設定」で入れると、インボイス対応のレシート・領収書になります。'
+    : !/^T\d{13}$/.test(RC.set.reg) ? '登録番号は「T」と13桁の数字です。設定を確認してください。' : '';
+  $('#rcWarn').hidden = !w; $('#rcWarn').textContent = w;
+  $('#rcPaper').innerHTML = rcHtml();
+}
+function openReceipt(data, kind){
+  RC.data = data; RC.kind = kind || 'receipt';
+  $('#rcTo').value = ''; $('#rcFor').value = RC.set.tadashi || 'お食事代として'; $('#rcRe').checked = !!data.reissue; $('#rcPaid').value = '';
+  $('#rcSet').hidden = true;
+  $('#rcSheet').hidden = false; document.body.style.overflow = 'hidden'; rcRender();
+}
+function closeReceipt(){ $('#rcSheet').hidden = true; if ($('#histSheet').hidden) document.body.style.overflow = ''; }
+$('#rcSheet').addEventListener('click', e => {
+  if (e.target.closest('[data-rclose]')) closeReceipt();
+  else if (e.target.closest('[data-kind]')) { RC.kind = e.target.closest('[data-kind]').dataset.kind; rcRender(); }
+});
+['#rcTo', '#rcFor', '#rcRe', '#rcPaid'].forEach(id => $(id).addEventListener('input', rcRender));
+$('#rcSetBtn').addEventListener('click', () => {
+  const st = RC.set, open = $('#rcSet').hidden;
+  $('#sName').value = st.name || CFG.SHOP_NAME; $('#sAddr').value = st.addr; $('#sTel').value = st.tel; $('#sReg').value = st.reg;
+  $('#sFor').value = st.tadashi; $('#sWidth').value = st.width; $('#rcSet').hidden = !open;
+});
+$('#rcSave').addEventListener('click', async () => {
+  const reg = $('#sReg').value.trim().toUpperCase().replace(/[^T\d]/g, '');
+  RC.set = { name:$('#sName').value.trim(), addr:$('#sAddr').value.trim(), tel:$('#sTel').value.trim(), reg, tadashi:$('#sFor').value.trim() || 'お食事代として', width:$('#sWidth').value };
+  store.set(RC_KEY, RC.set); $('#rcFor').value = RC.set.tadashi; $('#rcSet').hidden = true; rcRender();
+  if (MODE === 'fb') { try { await (await FBP).saveSettings({ receipt:RC.set }); snack('保存しました(ほかの端末にも反映されます)'); } catch (er) { snack('この端末には保存しました。通信状況を確認してください。'); } }
+  else snack('保存しました');
+});
+$('#rcPrint').addEventListener('click', () => {
+  $('#printArea').innerHTML = rcHtml();
+  let pg = document.getElementById('pageStyle');
+  if (!pg) { pg = document.createElement('style'); pg.id = 'pageStyle'; document.head.appendChild(pg); }
+  pg.textContent = RC.set.width === 'wA4' ? '@page{size:A4;margin:12mm}' : `@page{size:${RC.set.width === 'w58' ? 58 : 80}mm auto;margin:0}`;
+  setTimeout(() => window.print(), 50);
+});
+
+/* 会計履歴(営業日ごと)。会計済のお会計を、あとからレシート・領収書にできる */
+const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR ?? 4) || 0, 0), 12);
+const bizToday = () => { const d = new Date(Date.now() - DAY0 * 3600e3); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+async function loadHist(){
+  const v = $('#hDate').value || bizToday(), [y, mo, d] = v.split('-').map(Number);
+  const from = new Date(y, mo - 1, d, DAY0).getTime(), to = from + 864e5;
+  $('#hList').innerHTML = '<p class="note" style="color:var(--mute)">読み込み中…</p>';
+  let pays = [];
+  if (MODE === 'fb') {
+    try {
+      const lines = (await (await FBP).getLines(from - 864e5, to)).filter(l => l.paid && l.payId && (l.paidAt || l.at) >= from && (l.paidAt || l.at) < to);
+      const by = new Map(); lines.forEach(l => { if (!by.has(l.payId)) by.set(l.payId, []); by.get(l.payId).push(l); });
+      pays = [...by].map(([no, ls]) => ({ no, table:ls[0].table, lines:ls, at:Math.max(...ls.map(l => l.paidAt || l.at)) }));
+    } catch (er) { $('#hList').innerHTML = '<p class="note" style="color:var(--alert)">読み込めませんでした。通信状況を確認してください。</p>'; return; }
+  } else if (DEMO) {
+    const by = new Map(); store.get('mo_demo_orders', []).filter(x => x.paid && !x.call && x.paid >= from && x.paid < to)
+      .forEach(x => { const k = x.table + '|' + x.paid; if (!by.has(k)) by.set(k, []); by.get(k).push({ id:x.id || x.name, name:x.name, price:x.price || 0, qty:x.qty, note:x.note || '' }); });
+    pays = [...by].map(([k, ls]) => ({ no:k.split('|')[1], table:k.split('|')[0], lines:ls, at:Number(k.split('|')[1]) }));
+  } else { $('#hList').innerHTML = '<p class="note" style="color:var(--mute)">会計履歴はFirebase版でのみ使えます。</p>'; return; }
+  pays.sort((a, b) => b.at - a.at); S.hist = pays;
+  $('#hList').innerHTML = pays.length ? pays.map((p, i) => `<div class="hrow"><span class="hm">${hms(p.at)}</span>
+      <span class="tb"><b>卓 ${esc(p.table)}</b>${p.lines.reduce((a, l) => a + l.qty, 0)}品</span>
+      <span class="am">${yen(incl(p.lines.reduce((a, l) => a + l.price * l.qty, 0)))}</span>
+      <button data-hr="${i}" data-k="receipt">レシート</button><button data-hr="${i}" data-k="ryoshu">領収書</button></div>`).join('')
+    : '<p class="note" style="color:var(--mute)">この日の会計はまだありません。</p>';
+}
+$('#histBtn').addEventListener('click', () => { $('#hDate').value = $('#hDate').value || bizToday(); $('#histSheet').hidden = false; document.body.style.overflow = 'hidden'; loadHist(); });
+$('#hDate').addEventListener('change', loadHist);
+$('#histSheet').addEventListener('click', e => {
+  if (e.target.closest('[data-hclose]')) { $('#histSheet').hidden = true; document.body.style.overflow = ''; return; }
+  const b = e.target.closest('[data-hr]'); if (!b) return;
+  const p = S.hist[+b.dataset.hr]; openReceipt({ table:p.table, lines:p.lines, at:p.at, no:p.no }, b.dataset.k);
+});
 
 /* ===== ログイン ===== */
 function openGate(err){
@@ -521,7 +739,7 @@ if (MODE === 'fb') {
         fb.watchTables(list => { E.tables = list; if (!$('#entry').hidden) renderEntry(); });
         fb.watchMenu(list => { E.menuAll = list; E.menu = list.filter(m => !m.hidden); if (!$('#entry').hidden) renderEntry(); if (!$('#soldSheet').hidden) renderSold(); });
         $('#soldBtn').hidden = false;
-        fb.getSettings().then(st => { if (st.seatFee != null) E.settingsPrice = Number(st.seatFee); });
+        fb.getSettings().then(st => { if (st.seatFee != null) E.settingsPrice = Number(st.seatFee); if (st.receipt) { RC.set = Object.assign(RC.set, st.receipt); store.set(RC_KEY, RC.set); } });
       }
       if (!off) off = fb.watchUnpaid((lines, cached) => { applyLines(lines); cached ? stat(false, '通信できません。Wi-Fiを確認してください(最後に届いた内容を表示中)') : stat(true, 'リアルタイム受信中'); },
         code => stat(false, code === 'permission' ? 'このアカウントでは表示できません。設定を確認してください' : '通信できません。Wi-Fiを確認してください'));
