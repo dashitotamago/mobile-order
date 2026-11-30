@@ -676,6 +676,7 @@ function lineGate(state, text){
 $('#lineRetry').addEventListener('click', () => location.reload());
 async function lineStart(){
   if (LINE_REQ) lineGate('loading');
+  let step = 'liff';
   try {
     await loadScript('https://static.line-scdn.net/liff/edge/2/sdk.js');
     await liff.init({ liffId:CFG.LIFF_ID });
@@ -683,25 +684,37 @@ async function lineStart(){
       if (!LINE_REQ) return;   /* 任意のときはログインせずに注文できる */
       liff.login({ redirectUri:location.href }); return;
     }
-    const fb = await FBP, sub = (liff.getDecodedIDToken() || {}).sub;
+    step = 'fb'; const fb = await FBP, sub = (liff.getDecodedIDToken() || {}).sub;
     let uid = fb.myUid(), name = '', picture = '';
     if (!sub || uid !== 'line_' + sub) {   /* まだFirebaseにLINEでログインしていなければ、GASで確認して鍵を受け取る */
-      const r = await (await fetch(CFG.GAS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ action:'lineAuth', idToken:liff.getIDToken() }) })).json();
+      step = 'gas'; const r = await (await fetch(CFG.GAS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ action:'lineAuth', idToken:liff.getIDToken() }) })).json();
       if (!r.ok && r.expired) { liff.logout(); liff.login({ redirectUri:location.href }); return; }   /* LINEのログイン期限切れ */
       if (!r.ok) throw new Error(r.error);
-      uid = await fb.signInLine(r.token); name = r.name; picture = r.picture;
+      step = 'token'; uid = await fb.signInLine(r.token); name = r.name; picture = r.picture;
     } else {
       const p = await liff.getProfile().catch(() => ({})); name = p.displayName || ''; picture = p.pictureUrl || '';
     }
     S.lineUid = uid;
-    const c = await fb.getCustomer(uid);
+    step = 'customer'; const c = await fb.getCustomer(uid);
     if (!c) { lineGate('off'); return openSurvey(name, picture); }
     if ((name && name !== c.lineName) || (picture && picture !== c.picture)) fb.updateProfile(uid, { lineName:name || c.lineName || '', picture:picture || c.picture || '' }).catch(() => {});
     lineDone();
   } catch (e) {
     console.error(e);
-    if (LINE_REQ) lineGate('error', e && e.message && /[ぁ-んァ-ン一-龥]/.test(e.message) ? e.message : '');
+    if (LINE_REQ) lineGate('error', lineWhy(step, e));
   }
+}
+/* ログインできなかった理由を、お店の人が直せる言葉にする(下に元のエラーも小さく出す) */
+function lineWhy(step, e){
+  const m = String((e && (e.code || e.message)) || e || ''), raw = ' [' + step + ': ' + m.slice(0, 120) + ']';
+  if (/[ぁ-んァ-ン一-龥]/.test(m)) return m + raw;
+  if (step === 'liff') return 'LINEの設定(LIFF ID・エンドポイントURL)を確認してください。' + raw;
+  if (step === 'gas' && /unknown action/i.test(m)) return 'GASが古い版です。Code.gsを差し替えて「新しいバージョン」でデプロイしてください。' + raw;
+  if (step === 'gas' && /JSON|Unexpected|SyntaxError|private|key/i.test(m)) return 'GASのスクリプト プロパティ「FIREBASE_SA_JSON」の貼り付けを確認してください。' + raw;
+  if (step === 'gas') return 'GASに接続できませんでした。GASのデプロイ(アクセスできるユーザー:全員)を確認してください。' + raw;
+  if (step === 'token') return 'Firebaseの鍵(FIREBASE_SA_JSON)が正しくないか、削除済みの古い鍵です。新しい鍵を貼り直してください。' + raw;
+  if (step === 'customer') return 'Firestoreのルールに customers の部分が入っていないようです。' + raw;
+  return '電波の良い場所で、もう一度お試しください。' + raw;
 }
 async function lineDone(){
   S.lineReady = true; lineGate('off'); renderCartbar();
