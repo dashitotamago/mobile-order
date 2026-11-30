@@ -15,7 +15,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js');
+  add('modulepreload', 'fb.js?v=1130c');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -203,7 +203,6 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   <p class="count">未会計<b id="nTables">0</b>卓 / 合計<b id="nSum">0円</b></p>
   <button class="tbtn" id="histBtn">会計履歴・領収書</button>
   <button class="tbtn" id="guideBtn" hidden>卓の案内 <span id="openCount"></span></button>
-  <button class="tbtn" id="soldBtn" hidden>売切の設定</button>
   <button class="addbtn" id="entryBtn" hidden>＋ 注文・席料を入力</button>
   <p class="stat" id="stat">接続中…</p>
 </header>
@@ -273,7 +272,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', CASHIER_POLL_MS:10000 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1130c') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -412,10 +411,9 @@ $('#detail').addEventListener('click', e => {
   else if (e.target.closest('[data-add]')) { const t = S.tables.find(x => x.table === S.sel); StaffTools.openEntry(t && t.lines.find(l => l.tableId)?.tableId, e.target.closest('[data-add]').dataset.add); }
 });
 
-/* ===== 注文・席料の入力 / 売切の設定 / 卓の案内(staff-tools.js・Firebase版) ===== */
+/* ===== 注文・席料の入力 / 卓の案内(staff-tools.js・Firebase版。売切の設定はホール画面) ===== */
 const curTableId = () => S.sel ? S.tables.find(x => x.table === S.sel)?.lines.find(l => l.tableId)?.tableId : null;
 $('#entryBtn').addEventListener('click', () => StaffTools.openEntry(curTableId(), 'menu'));
-$('#soldBtn').addEventListener('click', () => StaffTools.openSold());
 $('#guideBtn').addEventListener('click', () => StaffTools.openGuide());
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; } });
 
@@ -595,13 +593,15 @@ if (MODE === 'fb') {
     if (u) {
       $('#gate').hidden = true;
       if (!off) {
-        $('#entryBtn').hidden = false; $('#soldBtn').hidden = false; $('#guideBtn').hidden = false;
+        $('#entryBtn').hidden = false; $('#guideBtn').hidden = false;
+        const clear = () => fb.clearOldSold().catch(() => {});   /* 前の営業日の売切を自動で解除 */
+        clear(); setInterval(clear, 10 * 60e3);
         StaffTools.init({ fbp:FBP, snack, onAdded:r => { S.sel = r.table; S.sig = null; render(); } });
         StaffTools.onTables(list => { $('#openCount').textContent = `${list.filter(t => t.open).length}/${list.length}`; });
         fb.getSettings().then(st => { if (st.receipt) { RC.set = Object.assign(RC.set, st.receipt); store.set(RC_KEY, RC.set); } }).catch(() => {});
       }
-      if (!off) off = fb.watchUnpaid((lines, cached) => { applyLines(lines); cached ? stat(false, '通信できません。Wi-Fiを確認してください(最後に届いた内容を表示中)') : stat(true, 'リアルタイム受信中'); },
-        code => stat(false, code === 'permission' ? 'このアカウントでは表示できません。設定を確認してください' : '通信できません。Wi-Fiを確認してください'));
+      if (!off) off = fb.watchUnpaid((lines, cached) => { applyLines(lines); cached ? stat(false, `サーバーとつながっていません(最後に届いた内容を表示中 / v${fb.VER})`) : stat(true, 'リアルタイム受信中'); },
+        code => stat(false, code === 'permission' ? 'このアカウントでは表示できません。設定を確認してください' : `受信が止まりました。画面を読み込み直してください(${code} / v${fb.VER})`));
     } else {
       if (off) { off(); off = null; }
       $('#gateErr').hidden = true; $('#gate').hidden = false; $('#em').focus();
