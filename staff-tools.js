@@ -1,4 +1,4 @@
-/* ホール画面(hall.html)と会計画面(cashier.html)で共通の、スタッフ用の3つの機能(Firebase版)
+/* スタッフ用の3つの機能(Firebase版)。会計画面:注文・席料の入力と卓の案内 / ホール画面:売切の設定
  *   ・注文・席料の入力(口頭で聞いた注文や席料を入れる)
  *   ・売切の設定(お客様の注文画面にすぐ反映)
  *   ・卓の案内(空席 → 利用中 / 利用中 → 空席)
@@ -112,7 +112,7 @@
 <div class="st-sheet" id="stSold" hidden role="dialog" aria-modal="true" aria-labelledby="stSoldT">
   <header><h2 id="stSoldT">売切の設定</h2><button class="st-x" data-st-close aria-label="閉じる">✕</button></header>
   <div class="st-body">
-    <p class="st-lead">商品を押すと「販売中」と「売切」が切り替わります。お客様の注文画面にすぐ反映され、売切の商品は注文できなくなります。</p>
+    <p class="st-lead">商品を押すと「販売中」と「売切」が切り替わります。お客様の注文画面にすぐ反映され、売切の商品は注文できなくなります。売切は翌営業日(朝${Math.min(Math.max(Number(CFG.DAY_START_HOUR ?? 4) || 0, 0), 12)}時以降)に自動で販売中に戻ります。</p>
     <div class="st-chips" id="stSCats" style="margin-top:12px"></div>
     <div class="st-menu" id="stSMenu" style="margin-top:14px"></div>
   </div>
