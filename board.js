@@ -1,6 +1,7 @@
 /* 厨房画面(kitchen.html)とホール画面(hall.html)の共通プログラム
  *   厨房:まだ調理していない商品を表示 → 「調理済」でホールへ
- *   ホール:調理済の商品とスタッフ呼び出しを表示 → 「提供済」「対応済」で消える。売切の設定もここで行う */
+ *   ホール:調理済の商品とスタッフ呼び出しを表示 → 「提供済」「対応済」で消える
+ *   (卓の案内・売切の設定・注文/席料の入力は会計画面で行う) */
 const ROLE = document.body.dataset.role === 'hall' ? 'hall' : 'kitchen';
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', POLL_MS:5000, WARN_MIN:10, LATE_MIN:20 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
@@ -187,9 +188,6 @@ function snack(text, undo){
   clearTimeout(snack.t); snack.t = setTimeout(() => { $('#snack').classList.remove('on'); if (undo) last = null; }, undo ? 6000 : 4000);
 }
 
-/* ===== 売切の設定(ホール・Firebase版。staff-tools.js を使用。卓の案内・注文/席料の入力は会計画面) ===== */
-const staffBtns = ['#soldBtn'];
-if (ROLE === 'hall' && window.StaffTools && $('#soldBtn')) $('#soldBtn').addEventListener('click', () => StaffTools.openSold());
 
 /* ===== 通知音・画面の常時点灯 ===== */
 let ac = null;
@@ -228,7 +226,6 @@ if (MODE === 'fb') {
       if (u && !off) {
         off = (ROLE === 'kitchen' ? fb.watchKitchen : fb.watchHall)((list, cached) => { apply(list); cached ? statNg(`サーバーとつながっていません(最後に届いた内容を表示中 / v${fb.VER})`) : statOk('リアルタイム受信中'); },
           code => statNg(code === 'permission' ? 'このアカウントでは表示できません。設定を確認してください' : `受信が止まりました。画面を読み込み直してください(${code} / v${fb.VER})`));
-        if (ROLE === 'hall' && window.StaffTools) StaffTools.init({ fbp:FBP, snack });
         /* 前の営業日の売切を自動で解除(開いている間も10分ごとに確認) */
         const clear = () => fb.clearOldSold().then(r => { if (r.cleared) snack(`営業日が変わったので、売切を${r.cleared}品解除しました`); }).catch(() => {});
         clear(); setInterval(clear, 10 * 60e3);
@@ -241,6 +238,5 @@ if (MODE === 'fb') {
   $('#board').innerHTML = '<div class="empty"><b>ホール画面はFirebase版でのみ使えます</b>config.js にFirebaseの設定を入れてください。</div>';
 } else {
   if (DEMO) catOf = new Map(Object.entries(DEMO_CAT));
-  staffBtns.forEach(id => { if ($(id)) $(id).hidden = true; });   /* 卓の案内・売切・注文入力はFirebase版のみ */
   loop();
 }
