@@ -226,7 +226,7 @@ function toLine(d) {
   const x = d.data({ serverTimestamps: 'estimate' });
   return { lineId: d.id, orderId: x.orderId, at: ms(x.at), table: x.table, tableId: x.tableId || '', session: x.session || '', id: x.itemId, name: x.name, price: x.price, qty: x.qty,
     note: x.note || '', call: x.kind === 'call', seat: x.kind === 'seat', cooked: !!x.cooked, cookedAt: x.cookedAt ? ms(x.cookedAt) : 0,
-    served: !!x.served, servedAt: x.servedAt ? ms(x.servedAt) : 0, paid: !!x.paid, payId: x.payId || '' };
+    served: !!x.served, servedAt: x.servedAt ? ms(x.servedAt) : 0, paid: !!x.paid, paidAt: x.paidAt ? ms(x.paidAt) : 0, payId: x.payId || '' };
 }
 const fresh = (l, h) => Date.now() - l.at < h * 3600e3;
 
