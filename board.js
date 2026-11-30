@@ -1,6 +1,6 @@
 /* 厨房画面(kitchen.html)とホール画面(hall.html)の共通プログラム
  *   厨房:まだ調理していない商品を表示 → 「調理済」でホールへ
- *   ホール:調理済の商品とスタッフ呼び出しを表示 → 「提供済」「対応済」で消える。卓の案内(空席→利用中)もここで行う */
+ *   ホール:調理済の商品とスタッフ呼び出しを表示 → 「提供済」「対応済」で消える。卓の案内・売切の設定・注文/席料の入力もここで行う */
 const ROLE = document.body.dataset.role === 'hall' ? 'hall' : 'kitchen';
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', POLL_MS:5000, WARN_MIN:10, LATE_MIN:20 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
@@ -187,30 +187,12 @@ function snack(text, undo){
   clearTimeout(snack.t); snack.t = setTimeout(() => { $('#snack').classList.remove('on'); if (undo) last = null; }, undo ? 6000 : 4000);
 }
 
-/* ===== 卓の案内(ホール・Firebase版) ===== */
-let tables = [], armed = null;
-function renderTables(){
-  if (!$('#tables')) return;
-  $('#tables').innerHTML = tables.length ? tables.map(t => `<button class="tcell${t.open ? ' open' : ''}${armed === t.id ? ' armed' : ''}" data-t="${esc(t.id)}">
-      <b>${esc(t.name)}</b><span>${t.open ? '利用中' : '空席'}</span>
-      <em>${t.open ? (armed === t.id ? 'もう一度押すと空席に' : '押すと空席に戻す') : '押して案内する'}</em></button>`).join('')
-    : '<p class="empty" style="padding:30px 0">卓がまだ登録されていません。QRコード作成ページで卓を追加してください。</p>';
-  const open = tables.filter(t => t.open).length;
-  if ($('#openCount')) $('#openCount').textContent = `${open}/${tables.length}`;
-}
-if ($('#tablesBtn')) {
-  $('#tablesBtn').addEventListener('click', () => { $('#tableSheet').hidden = false; renderTables(); });
-  $('#tableSheet').addEventListener('click', async e => {
-    if (e.target === $('#tableSheet') || e.target.closest('[data-close]')) { $('#tableSheet').hidden = true; armed = null; return; }
-    const b = e.target.closest('[data-t]'); if (!b) return;
-    const t = tables.find(x => x.id === b.dataset.t); if (!t) return;
-    const fb = await FBP;
-    try {
-      if (!t.open) { await fb.openTable(t.id); snack(`卓${t.name}を案内しました。お客様がQRコードから注文できます。`); }
-      else if (armed !== t.id) { armed = t.id; renderTables(); setTimeout(() => { if (armed === t.id) { armed = null; renderTables(); } }, 5000); }
-      else { armed = null; await fb.closeTable(t.id); snack(`卓${t.name}を空席に戻しました。この卓からは注文できません。`); }
-    } catch (er) { snack('変更できませんでした。通信状況を確認してください。'); }
-  });
+/* ===== 卓の案内・売切の設定・注文/席料の入力(ホール・Firebase版。staff-tools.js と会計画面で共通) ===== */
+const staffBtns = ['#tablesBtn', '#soldBtn', '#entryBtn'];
+if (ROLE === 'hall' && window.StaffTools && $('#tablesBtn')) {
+  $('#tablesBtn').addEventListener('click', () => StaffTools.openGuide());
+  $('#soldBtn').addEventListener('click', () => StaffTools.openSold());
+  $('#entryBtn').addEventListener('click', () => StaffTools.openEntry(null, 'menu'));
 }
 
 /* ===== 通知音・画面の常時点灯 ===== */
@@ -241,7 +223,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { ke
 $('#shopName').textContent = CFG.SHOP_NAME + ' ' + T.title; document.title = CFG.SHOP_NAME + ' | ' + T.title;
 if (MODE === 'fb') {
   /* Firebase版:注文・調理済が入った瞬間に表示される */
-  let off = null, offT = null, offM = null;
+  let off = null, offM = null;
   FBP.then(fb => {
     offM = fb.watchMenu(list => { catOf = new Map(list.map(m => [String(m.id), m.cat || ''])); sig = null; if (known) render(); });
     fb.watchStaff(u => {
@@ -250,9 +232,12 @@ if (MODE === 'fb') {
       if (u && !off) {
         off = (ROLE === 'kitchen' ? fb.watchKitchen : fb.watchHall)((list, cached) => { apply(list); cached ? statNg('通信できません。Wi-Fiを確認してください(最後に届いた内容を表示中)') : statOk('リアルタイム受信中'); },
           code => statNg(code === 'permission' ? 'このアカウントでは表示できません。設定を確認してください' : ''));
-        if (ROLE === 'hall') offT = fb.watchTables(list => { tables = list; renderTables(); });
+        if (ROLE === 'hall' && window.StaffTools) {
+          StaffTools.init({ fbp:FBP, snack });
+          StaffTools.onTables(list => { if ($('#openCount')) $('#openCount').textContent = `${list.filter(t => t.open).length}/${list.length}`; });
+        }
       }
-      if (!u && off) { off(); off = null; if (offT) { offT(); offT = null; } $('#gate').hidden = false; }
+      if (!u && off) { off(); off = null; $('#gate').hidden = false; }
     });
   }).catch(async e => statNg('読み込めませんでした。' + await fbWhy(e)));
 } else if (MODE === 'gas' && ROLE === 'hall') {
@@ -260,6 +245,6 @@ if (MODE === 'fb') {
   $('#board').innerHTML = '<div class="empty"><b>ホール画面はFirebase版でのみ使えます</b>config.js にFirebaseの設定を入れてください。</div>';
 } else {
   if (DEMO) catOf = new Map(Object.entries(DEMO_CAT));
-  if ($('#tablesBtn')) $('#tablesBtn').hidden = true;   /* 卓の案内はFirebase版のみ */
+  staffBtns.forEach(id => { if ($(id)) $(id).hidden = true; });   /* 卓の案内・売切・注文入力はFirebase版のみ */
   loop();
 }
