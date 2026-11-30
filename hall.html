@@ -28,6 +28,8 @@
     <div class="tools">
       <div class="seg" id="view" role="group" aria-label="表示のしかた"><button data-v="table">卓ごと</button><button data-v="order">注文ごと</button></div>
       <button class="tbtn" id="tablesBtn">卓の案内 <span id="openCount"></span></button>
+      <button class="tbtn" id="soldBtn">売切の設定</button>
+      <button class="tbtn add" id="entryBtn">＋ 注文・席料</button>
     </div>
     <p class="stat" id="stat">接続中…</p>
   </div>
@@ -37,13 +39,6 @@
 
 <main class="board" id="board"></main>
 
-<div class="sheet" id="tableSheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-  <div class="in">
-    <h2 id="sheetTitle">卓の案内<button data-close aria-label="閉じる">✕</button></h2>
-    <p class="lead">お客様をお席に案内したら、その卓を押して「利用中」にしてください。利用中の卓だけQRコードから注文できます。会計画面で会計済にすると、自動で空席に戻ります。</p>
-    <div class="tgrid" id="tables"></div>
-  </div>
-</div>
 <div class="snack" id="snack" role="status"><span id="snackText"></span><button id="snackBtn" hidden>取り消す</button></div>
 
 <div class="gate" id="gate">
@@ -57,6 +52,7 @@
   <button class="go" id="start">受付を始める</button>
 </div>
 
+<script src="staff-tools.js"></script>
 <script src="board.js"></script>
 </body>
 </html>
