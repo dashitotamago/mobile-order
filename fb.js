@@ -92,9 +92,25 @@ async function customerLines(uid) {
   return s.docs.map(toLine).filter(l => !l.call && !l.seat);
 }
 
+/* リアルタイム受信の共通処理。
+   サーバーとつながった/切れたという変化も受け取り(includeMetadataChanges)、
+   端末に残っている内容だけの状態が6秒以上続いたときだけ「通信できません」と知らせる
+   (起動直後の一瞬や、つながり直した後に表示が残り続けないように) */
+function live(ref, map, cb, onErr) {
+  let cached = false, t = null, last;
+  const emit = () => cb(last, cached);
+  const off = F.onSnapshot(ref, { includeMetadataChanges: true }, s => {
+    last = map(s);
+    if (s.metadata.fromCache) { if (!t && !cached) t = setTimeout(() => { t = null; cached = true; emit(); }, 6000); }
+    else { clearTimeout(t); t = null; cached = false; }
+    emit();
+  }, e => onErr && onErr(err(e)));
+  return () => { clearTimeout(t); off(); };
+}
+
 /* ---------- メニュー ---------- */
 function watchMenu(cb, onErr) {
-  return F.onSnapshot(MENU, s => cb(s.exists() ? (s.data().list || []) : [], s.metadata.fromCache), e => onErr && onErr(err(e)));
+  return live(MENU, s => s.exists() ? (s.data().list || []) : [], cb, onErr);
 }
 async function getMenu() {
   const s = await F.getDoc(MENU);
@@ -127,8 +143,7 @@ async function saveMenu(list) {
  * 注文は今の区切りに対してだけ受け付けるので、会計後に前のお客様の画面から注文が入ることはない。 */
 const tableId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 function watchTable(id, cb, onErr) {
-  return F.onSnapshot(F.doc(TABLES, id), s => cb(s.exists() ? { id, name: s.data().name, session: s.data().session, open: s.data().open === true } : null, s.metadata.fromCache),
-    e => onErr && onErr(err(e)));
+  return live(F.doc(TABLES, id), s => s.exists() ? { id, name: s.data().name, session: s.data().session, open: s.data().open === true } : null, cb, onErr);
 }
 function watchTables(cb, onErr) {
   return F.onSnapshot(TABLES, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name), 'ja', { numeric: true }))),
@@ -240,18 +255,15 @@ async function bill({ tableId, session }) {
 
 /* ---------- 厨房 ---------- */
 function watchPending(cb, onErr) {
-  return F.onSnapshot(F.query(LINES, F.where('served', '==', false)),
-    s => cb(s.docs.map(toLine).filter(l => fresh(l, PENDING_HOURS)), s.metadata.fromCache), e => onErr && onErr(err(e)));
+  return live(F.query(LINES, F.where('served', '==', false)), s => s.docs.map(toLine).filter(l => fresh(l, PENDING_HOURS)), cb, onErr);
 }
 /* 厨房:まだ調理済にしていない商品 */
 function watchKitchen(cb, onErr) {
-  return F.onSnapshot(F.query(LINES, F.where('cooked', '==', false)),
-    s => cb(s.docs.map(toLine).filter(l => !l.call && !l.served && fresh(l, PENDING_HOURS)), s.metadata.fromCache), e => onErr && onErr(err(e)));
+  return live(F.query(LINES, F.where('cooked', '==', false)), s => s.docs.map(toLine).filter(l => !l.call && !l.served && fresh(l, PENDING_HOURS)), cb, onErr);
 }
 /* ホール:調理済でまだ提供していない商品と、スタッフ呼び出し */
 function watchHall(cb, onErr) {
-  return F.onSnapshot(F.query(LINES, F.where('served', '==', false)),
-    s => cb(s.docs.map(toLine).filter(l => (l.call || l.cooked) && fresh(l, PENDING_HOURS)), s.metadata.fromCache), e => onErr && onErr(err(e)));
+  return live(F.query(LINES, F.where('served', '==', false)), s => s.docs.map(toLine).filter(l => (l.call || l.cooked) && fresh(l, PENDING_HOURS)), cb, onErr);
 }
 async function setCooked(lineId, cooked) {
   await timeout(F.updateDoc(F.doc(LINES, lineId), { cooked, cookedAt: cooked ? F.serverTimestamp() : null }));
@@ -264,8 +276,7 @@ async function setServed(lineId, served) {
 
 /* ---------- 会計 ---------- */
 function watchUnpaid(cb, onErr) {
-  return F.onSnapshot(F.query(LINES, F.where('paid', '==', false)),
-    s => cb(s.docs.map(toLine).filter(l => !l.call && fresh(l, BILL_HOURS)), s.metadata.fromCache), e => onErr && onErr(err(e)));
+  return live(F.query(LINES, F.where('paid', '==', false)), s => s.docs.map(toLine).filter(l => !l.call && fresh(l, BILL_HOURS)), cb, onErr);
 }
 /* 会計済にする/戻す。sessions に [{id, session}] を渡すと、その卓の区切りも同時に切り替える
    (会計済:新しい区切りにして、前のお客様の画面から注文できなくする / 取り消し:元の区切りに戻す) */
