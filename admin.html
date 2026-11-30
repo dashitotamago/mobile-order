@@ -80,6 +80,8 @@ main{max-width:920px;margin:0 auto;padding:6px 12px}
 .ogrow .f{flex:0 1 140px}
 .ogrow .f.grow{flex:1 1 220px}
 .ogrow input:not([type]){width:100%}
+.phint{font-size:12px;color:var(--mute);grid-column:1/-1}
+.phint b{color:var(--accent)}
 .optn{font-size:12px;color:var(--accent)}
 .add{display:block;width:100%;padding:14px;border-top:1px solid #ffffff12;color:var(--accent);font-weight:700;text-align:left}
 .addcat{display:block;width:calc(100% - 24px);max-width:896px;margin:16px auto 0;padding:16px;border-radius:12px;border:1px dashed var(--line);color:var(--accent);font-weight:700}
@@ -283,6 +285,8 @@ function itemHtml(it, ci, ii, n){
         <div class="acts"><button class="sub" data-act="og-add">＋ 選択肢の項目を追加</button>${(it.opts || []).length ? '<button class="sub" data-act="og-copy">同じカテゴリの全商品にコピー</button>' : ''}</div>
       </div>
       <label class="f wide">写真のURL(自分で指定する場合)<input data-f="img" value="${esc(it.img.startsWith('data:') ? '' : it.img)}" placeholder="例:img/dashimaki.jpg"></label>
+      <p class="phint wide">写真は注文画面に合わせて<b>正方形(1:1)</b>に自動で切り抜きます。おすすめは1080×1080px。料理を真ん中に撮ってください。</p>
+      <p class="f wide">写真は正方形にそろえて表示します(おすすめ 1080×1080ピクセル)。ほかの形の写真は真ん中を正方形に切り抜きます。写真がない商品は文字だけで表示されます。</p>
       <div class="acts"><button class="sub" data-act="photo">写真を選び直す</button><button class="sub" data-act="photo-clear">写真を外す</button><button class="sub danger" data-act="del">この商品を削除</button></div>
     </div>
   </div>`;
@@ -404,10 +408,11 @@ function shrink(file){
   return new Promise((ok, ng) => {
     const url = URL.createObjectURL(file), im = new Image();
     im.onload = () => {
-      const k = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas');
-      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      ok(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+      /* 注文画面に合わせて、真ん中を正方形に切り抜く(最大1080×1080) */
+      const side = Math.min(im.width, im.height), out = Math.min(1080, side), c = document.createElement('canvas');
+      c.width = c.height = out;
+      c.getContext('2d').drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, out, out); URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
     };
     im.onerror = () => { URL.revokeObjectURL(url); ng(new Error('read')); };
     im.src = url;
