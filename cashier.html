@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
 <script src="config.js"></script>
+<script src="staff-tools.js"></script>
 <script>/* Firebase版なら、画面の準備と並行してFirebaseの部品を先に読み込み始める(表示を速くする) */
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
@@ -201,6 +202,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   <h1 id="shopName"></h1>
   <p class="count">未会計<b id="nTables">0</b>卓 / 合計<b id="nSum">0円</b></p>
   <button class="tbtn" id="histBtn">会計履歴・領収書</button>
+  <button class="tbtn" id="guideBtn" hidden>卓の案内 <span id="openCount"></span></button>
   <button class="tbtn" id="soldBtn" hidden>売切の設定</button>
   <button class="addbtn" id="entryBtn" hidden>＋ 注文・席料を入力</button>
   <p class="stat" id="stat">接続中…</p>
@@ -218,39 +220,6 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   <input type="password" id="pw" autocomplete="current-password" placeholder="パスワード" aria-label="パスワード">
   <p class="err" id="gateErr" hidden></p>
   <button class="primary" id="gateGo">ログイン</button>
-</div>
-
-<div class="entry" id="soldSheet" hidden role="dialog" aria-modal="true" aria-labelledby="soldTitle">
-  <header><h2 id="soldTitle">売切の設定</h2><button class="x" data-sclose aria-label="閉じる">✕</button></header>
-  <div class="body">
-    <p class="seatsum">商品を押すと「販売中」と「売切」が切り替わります。お客様の注文画面にすぐ反映され、売切の商品は注文できなくなります。</p>
-    <div class="chips" id="sCats" style="margin-top:12px"></div>
-    <div class="menu" id="sMenu" style="margin-top:14px"></div>
-  </div>
-</div>
-<div class="entry" id="entry" hidden role="dialog" aria-modal="true" aria-labelledby="entryTitle">
-  <header><h2 id="entryTitle">注文・席料を入力</h2><button class="x" data-eclose aria-label="閉じる">✕</button></header>
-  <div class="body">
-    <h3>卓</h3>
-    <div class="chips" id="eTables"></div>
-    <div class="tabs" id="eTabs" role="group" aria-label="入力するもの"><button data-tab="menu" aria-pressed="true">料理・ドリンク</button><button data-tab="seat" aria-pressed="false">席料</button></div>
-    <div id="eMenuWrap">
-      <h3>カテゴリ</h3>
-      <div class="chips" id="eCats"></div>
-      <h3>商品(押した回数だけ追加されます)</h3>
-      <div class="pick" id="ePick" hidden></div>
-      <div class="menu" id="eMenu"></div>
-    </div>
-    <div class="seat" id="eSeat" hidden>
-      <label>人数<span class="stepper"><button data-seat="-1" aria-label="減らす">−</button><output id="eSeatN">1</output><button data-seat="1" aria-label="増やす">＋</button></span></label>
-      <label>1人あたり(税抜)<span><input id="eSeatPrice" inputmode="numeric" aria-label="席料の単価"> 円</span></label>
-      <p class="seatsum" id="eSeatSum"></p>
-      <label style="justify-content:flex-start;font-weight:500;font-size:14px"><input type="checkbox" id="eSeatOn" style="width:20px;height:20px;accent-color:var(--accent)"> 席料をこの注文に含める</label>
-    </div>
-    <div class="picked" id="ePicked"></div>
-    <p class="err" id="eErr" hidden></p>
-  </div>
-  <footer><p id="eSummary"></p><button class="addbtn" id="eSend" disabled>追加する</button></footer>
 </div>
 
 <div class="entry" id="rcSheet" hidden role="dialog" aria-modal="true" aria-labelledby="rcTitle">
@@ -440,124 +409,15 @@ $('#detail').addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { S.sel = null; render(); }
   else if (e.target.closest('[data-pay]')) pay();
   else if (e.target.closest('[data-rcpt]')) { const t = S.tables.find(x => x.table === S.sel); if (t) openReceipt({ table:t.table, lines:t.lines, at:Date.now(), no:'' }, e.target.closest('[data-rcpt]').dataset.rcpt); }
-  else if (e.target.closest('[data-add]')) { const t = S.tables.find(x => x.table === S.sel); openEntry(t && t.lines.find(l => l.tableId)?.tableId, e.target.closest('[data-add]').dataset.add); }
+  else if (e.target.closest('[data-add]')) { const t = S.tables.find(x => x.table === S.sel); StaffTools.openEntry(t && t.lines.find(l => l.tableId)?.tableId, e.target.closest('[data-add]').dataset.add); }
 });
 
-/* ===== 注文・席料の入力(Firebase版) ===== */
-const E = { tables:[], menu:[], tableId:null, tab:'menu', cat:null, cart:new Map(), pick:null, seatN:1, seatPrice:'', seatOn:false, sending:false };
-const SEAT_KEY = 'mo_seat_price';
-function openEntry(tableId, tab){
-  E.tableId = tableId || null; E.tab = tab || 'menu'; E.cart = new Map(); E.pick = null; E.seatN = 1; E.seatOn = tab === 'seat';
-  E.seatPrice = String(E.settingsPrice ?? store.get(SEAT_KEY, CFG.SEAT_FEE ?? ''));
-  $('#eSeatPrice').value = E.seatPrice; $('#eErr').hidden = true;
-  $('#entry').hidden = false; document.body.style.overflow = 'hidden'; renderEntry();
-}
-function closeEntry(){ $('#entry').hidden = true; document.body.style.overflow = ''; }
-/* 入力中の商品は「商品+選択肢」ごとに分ける */
-const eItems = () => [...E.cart].map(([key, x]) => ({ key, m:E.menu.find(m => m.id === x.id), qty:x.qty, opts:x.opts || [] })).filter(x => x.m);
-const eGroups = m => (m.opts || []).filter(g => g && g.name && (g.choices || []).length);
-const eAdd = (id, opts) => { const key = id + '|' + opts.join('/'), x = E.cart.get(key); E.cart.set(key, { id, opts, qty:Math.min((x ? x.qty : 0) + 1, 99) }); };
-function renderEntry(){
-  $('#eTables').innerHTML = E.tables.length ? E.tables.map(t => `<button class="chip" data-etable="${esc(t.id)}" aria-pressed="${t.id === E.tableId}">${esc(t.name)}<small>${t.open ? '利用中' : '空席'}</small></button>`).join('')
-    : '<p class="seatsum">卓がまだ登録されていません。QRコード作成ページで卓を追加してください。</p>';
-  document.querySelectorAll('#eTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === E.tab));
-  $('#eMenuWrap').hidden = E.tab !== 'menu'; $('#eSeat').hidden = E.tab !== 'seat';
-  const cats = [...new Set(E.menu.map(m => m.cat || 'その他'))];
-  if (!E.cat || !cats.includes(E.cat)) E.cat = cats[0] || null;
-  $('#eCats').innerHTML = cats.map(c => `<button class="chip" data-ecat="${esc(c)}" aria-pressed="${c === E.cat}">${esc(c)}</button>`).join('');
-  $('#eMenu').innerHTML = E.menu.filter(m => (m.cat || 'その他') === E.cat).map(m => `<button class="mi${m.sold ? ' sold' : ''}" data-eitem="${esc(m.id)}">
-      <b>${esc(m.name)}</b><span>${yen(m.price)}${m.sold ? ' ・ 売り切れ' : ''}${eGroups(m).length ? ' ・ 選択あり' : ''}</span>${(n => n ? `<i>${n}</i>` : '')(eItems().filter(x => x.m.id === m.id).reduce((a, x) => a + x.qty, 0))}</button>`).join('')
-    || '<p class="seatsum">メニューがありません。</p>';
-  $('#eSeatN').textContent = E.seatN;
-  $('#eSeatOn').checked = E.seatOn;
-  const price = Number(E.seatPrice) || 0;
-  $('#eSeatSum').textContent = `席料 ${yen(price)} × ${E.seatN}人 = ${yen(price * E.seatN)}(税抜)`;
-  /* 選択肢のある商品を押したときの選択欄 */
-  const pm = E.pick && E.menu.find(m => m.id === E.pick.id);
-  $('#ePick').hidden = !pm;
-  if (pm) $('#ePick').innerHTML = `<p class="pkt">${esc(pm.name)}</p>` + eGroups(pm).map((g, gi) => `<div class="pkg"><span>${esc(g.name)}${g.required !== false ? '' : '(任意)'}</span>
-      ${g.choices.map((c, ci) => `<button class="chip" data-pg="${gi}" data-pc="${ci}" aria-pressed="${(E.pick.sel[gi] || []).includes(ci)}">${esc(c)}</button>`).join('')}</div>`).join('')
-    + `<div class="pkb"><button class="addbtn" data-padd>追加する</button><button class="tbtn" data-pcancel>やめる</button></div>`;
-  const its = eItems();
-  const seatRow = E.seatOn ? `<div class="row"><span class="nm">席料<small>${yen(price)} × ${E.seatN}人</small></span><span class="amt">${yen(price * E.seatN)}</span></div>` : '';
-  $('#ePicked').innerHTML = its.length || E.seatOn ? its.map(x => `<div class="row"><span class="nm">${esc(x.m.name)}<small>${yen(x.m.price)}${x.opts.length ? ' / ' + esc(x.opts.join(' / ')) : ''}</small></span>
-      <span class="stepper"><button data-eq="${esc(x.key)}" data-d="-1" aria-label="減らす">−</button><output>${x.qty}</output><button data-eq="${esc(x.key)}" data-d="1" aria-label="増やす">＋</button></span>
-      <span class="amt">${yen(x.m.price * x.qty)}</span></div>`).join('') + seatRow : '';
-  const n = its.reduce((a, x) => a + x.qty, 0), sum = its.reduce((a, x) => a + x.m.price * x.qty, 0) + (E.seatOn ? price * E.seatN : 0);
-  const t = E.tables.find(x => x.id === E.tableId);
-  $('#eSummary').innerHTML = t ? `卓 ${esc(t.name)} ・ ${n}品${E.seatOn ? '+席料' : ''}<b>${yen(sum)}</b>` : '卓を選んでください';
-  $('#eSend').disabled = E.sending || !t || (!n && !E.seatOn) || (E.seatOn && !(price >= 0 && String(E.seatPrice).trim() !== ''));
-  $('#eSend').textContent = E.sending ? '送信中…' : n ? '厨房に送る' : '席料を追加する';
-}
-$('#entry').addEventListener('click', e => {
-  const g = (sel) => e.target.closest(sel);
-  if (g('[data-eclose]')) return closeEntry();
-  if (g('[data-etable]')) E.tableId = g('[data-etable]').dataset.etable;
-  else if (g('[data-tab]')) { E.tab = g('[data-tab]').dataset.tab; if (E.tab === 'seat') E.seatOn = true; }
-  else if (g('[data-ecat]')) E.cat = g('[data-ecat]').dataset.ecat;
-  else if (g('[data-eitem]')) { const id = g('[data-eitem]').dataset.eitem, m = E.menu.find(x => x.id === id);
-    if (m && eGroups(m).length) E.pick = { id, sel:{} }; else eAdd(id, []); }
-  else if (g('[data-eq]')) { const b = g('[data-eq]'), x = E.cart.get(b.dataset.eq); if (x) { const q = x.qty + Number(b.dataset.d); if (q > 0) x.qty = Math.min(q, 99); else E.cart.delete(b.dataset.eq); } }
-  else if (g('[data-pg]')) {
-    const b = g('[data-pg]'), gi = +b.dataset.pg, ci = +b.dataset.pc, grp = eGroups(E.menu.find(m => m.id === E.pick.id))[gi], cur = E.pick.sel[gi] || [];
-    E.pick.sel[gi] = grp.multi ? (cur.includes(ci) ? cur.filter(v => v !== ci) : [...cur, ci]) : (cur[0] === ci && grp.required === false ? [] : [ci]);
-  }
-  else if (g('[data-pcancel]')) E.pick = null;
-  else if (g('[data-padd]')) {
-    const m = E.menu.find(x => x.id === E.pick.id), gs = eGroups(m);
-    const miss = gs.find((grp, gi) => grp.required !== false && !(E.pick.sel[gi] || []).length);
-    if (miss) { $('#eErr').hidden = false; $('#eErr').textContent = `「${miss.name}」を選んでください。`; return; }
-    $('#eErr').hidden = true;
-    eAdd(m.id, gs.flatMap((grp, gi) => (E.pick.sel[gi] || []).sort((a, b) => a - b).map(ci => grp.choices[ci]))); E.pick = null;
-  }
-  else if (g('[data-seat]')) E.seatN = Math.max(1, Math.min(99, E.seatN + Number(g('[data-seat]').dataset.seat)));
-  else return;
-  renderEntry();
-});
-$('#eSeatPrice').addEventListener('input', e => { E.seatPrice = e.target.value.replace(/[０-９]/g, d => '０１２３４５６７８９'.indexOf(d)).replace(/[^\d]/g, ''); e.target.value = E.seatPrice; renderEntry(); });
-$('#eSeatOn').addEventListener('change', e => { E.seatOn = e.target.checked; renderEntry(); });
-/* ===== 売切の設定(Firebase版) ===== */
-const SD = { cat:null, busy:new Set() };
-function renderSold(){
-  const list = (E.menuAll || []).filter(m => !m.hidden);
-  const cats = [...new Set(list.map(m => m.cat || 'その他'))], soldN = list.filter(m => m.sold).length;
-  if (SD.cat !== '__sold' && (!SD.cat || !cats.includes(SD.cat))) SD.cat = cats[0] || null;
-  $('#sCats').innerHTML = `<button class="chip" data-scat="__sold" aria-pressed="${SD.cat === '__sold'}">売切中<small>${soldN}</small></button>`
-    + cats.map(c => `<button class="chip" data-scat="${esc(c)}" aria-pressed="${c === SD.cat}">${esc(c)}</button>`).join('');
-  const items = SD.cat === '__sold' ? list.filter(m => m.sold) : list.filter(m => (m.cat || 'その他') === SD.cat);
-  $('#sMenu').innerHTML = items.map(m => `<button class="mi${m.sold ? ' soldout' : ''}${SD.busy.has(m.id) ? ' busy' : ''}" data-sold="${esc(m.id)}"${SD.busy.has(m.id) ? ' disabled' : ''}>
-      <b>${esc(m.name)}</b><em>${m.sold ? '売切' : '販売中'}</em></button>`).join('')
-    || `<p class="seatsum">${SD.cat === '__sold' ? '売切中の商品はありません。' : '商品がありません。'}</p>`;
-}
-$('#soldBtn').addEventListener('click', () => { $('#soldSheet').hidden = false; document.body.style.overflow = 'hidden'; renderSold(); });
-$('#soldSheet').addEventListener('click', async e => {
-  if (e.target.closest('[data-sclose]')) { $('#soldSheet').hidden = true; document.body.style.overflow = ''; return; }
-  const c = e.target.closest('[data-scat]'); if (c) { SD.cat = c.dataset.scat; return renderSold(); }
-  const b = e.target.closest('[data-sold]'); if (!b) return;
-  const m = (E.menuAll || []).find(x => x.id === b.dataset.sold); if (!m || SD.busy.has(m.id)) return;
-  SD.busy.add(m.id); renderSold();
-  try { await (await FBP).setSold(m.id, !m.sold); snack(`「${m.name}」を${m.sold ? '販売中' : '売切'}にしました`); }
-  catch (er) { snack('変更できませんでした。通信状況を確認して、もう一度押してください。'); }
-  SD.busy.delete(m.id); renderSold();
-});
-$('#entryBtn').addEventListener('click', () => openEntry(S.sel ? S.tables.find(x => x.table === S.sel)?.lines.find(l => l.tableId)?.tableId : null, 'menu'));
-$('#eSend').addEventListener('click', async () => {
-  if (E.sending) return;
-  const fb = await FBP, t = E.tables.find(x => x.id === E.tableId), price = Number(E.seatPrice) || 0;
-  E.sending = true; $('#eErr').hidden = true; renderEntry();
-  try {
-    const r = await fb.staffOrder({ tableId:E.tableId, items:eItems().map(x => ({ id:x.m.id, qty:x.qty, note:x.opts.join(' / ').slice(0, 60) })), seat:E.seatOn ? { qty:E.seatN, price } : null, menu:E.menu });
-    if (!r.ok) throw new Error(r.error);
-    if (E.seatOn && price !== E.settingsPrice) { E.settingsPrice = price; store.set(SEAT_KEY, price); fb.saveSettings({ seatFee:price }).catch(() => {}); }   /* 席料の単価を次回のために覚える */
-    E.sending = false; closeEntry();
-    S.sel = r.table; S.sig = null; render();
-    snack(`卓${r.table}に追加しました${r.opened ? '(空席だったので利用中にしました)' : ''}`);
-  } catch (er) {
-    E.sending = false; renderEntry();
-    $('#eErr').hidden = false; $('#eErr').textContent = er && er.message && !/^[a-z-]+$/.test(er.message) ? er.message : '送信できませんでした。通信状況を確認して、もう一度押してください。';
-  }
-});
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; return; } if (e.key === 'Escape' && !$('#entry').hidden) closeEntry(); if (e.key === 'Escape' && !$('#soldSheet').hidden) { $('#soldSheet').hidden = true; document.body.style.overflow = ''; } });
+/* ===== 注文・席料の入力 / 売切の設定 / 卓の案内(staff-tools.js・Firebase版) ===== */
+const curTableId = () => S.sel ? S.tables.find(x => x.table === S.sel)?.lines.find(l => l.tableId)?.tableId : null;
+$('#entryBtn').addEventListener('click', () => StaffTools.openEntry(curTableId(), 'menu'));
+$('#soldBtn').addEventListener('click', () => StaffTools.openSold());
+$('#guideBtn').addEventListener('click', () => StaffTools.openGuide());
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; } });
 
 /* ===== 会計済 / 取り消し ===== */
 async function pay(){
@@ -735,11 +595,10 @@ if (MODE === 'fb') {
     if (u) {
       $('#gate').hidden = true;
       if (!off) {
-        $('#entryBtn').hidden = false;
-        fb.watchTables(list => { E.tables = list; if (!$('#entry').hidden) renderEntry(); });
-        fb.watchMenu(list => { E.menuAll = list; E.menu = list.filter(m => !m.hidden); if (!$('#entry').hidden) renderEntry(); if (!$('#soldSheet').hidden) renderSold(); });
-        $('#soldBtn').hidden = false;
-        fb.getSettings().then(st => { if (st.seatFee != null) E.settingsPrice = Number(st.seatFee); if (st.receipt) { RC.set = Object.assign(RC.set, st.receipt); store.set(RC_KEY, RC.set); } });
+        $('#entryBtn').hidden = false; $('#soldBtn').hidden = false; $('#guideBtn').hidden = false;
+        StaffTools.init({ fbp:FBP, snack, onAdded:r => { S.sel = r.table; S.sig = null; render(); } });
+        StaffTools.onTables(list => { $('#openCount').textContent = `${list.filter(t => t.open).length}/${list.length}`; });
+        fb.getSettings().then(st => { if (st.receipt) { RC.set = Object.assign(RC.set, st.receipt); store.set(RC_KEY, RC.set); } }).catch(() => {});
       }
       if (!off) off = fb.watchUnpaid((lines, cached) => { applyLines(lines); cached ? stat(false, '通信できません。Wi-Fiを確認してください(最後に届いた内容を表示中)') : stat(true, 'リアルタイム受信中'); },
         code => stat(false, code === 'permission' ? 'このアカウントでは表示できません。設定を確認してください' : '通信できません。Wi-Fiを確認してください'));
