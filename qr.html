@@ -72,6 +72,7 @@ button.danger.armed{background:#b3261e;color:#fff;border-color:#b3261e}
   <span class="help">GitHub Pages に置いた order.html のURLです。通常は変更不要です。</span>
   <div class="btns"><button class="sub" id="printFb">QRコードを印刷する</button></div>
   <p class="count" id="count"></p>
+  <p class="count" id="liffNote" hidden>LINEログインを使う設定になっているため、QRコードはLINEで開くURLになっています。LINEの設定をした後は、QRコードを印刷し直してください。</p>
 </div>
 
 <!-- GAS版・デモ:今までどおり卓名からQRコードを作る -->
@@ -101,7 +102,7 @@ button.danger.armed{background:#b3261e;color:#fff;border-color:#b3261e}
 <div class="toast" id="toast" role="status"></div>
 
 <script>
-const CFG = Object.assign({ SHOP_NAME:'お店の名前', FIREBASE:null }, window.MO_CONFIG || {});
+const CFG = Object.assign({ SHOP_NAME:'お店の名前', FIREBASE:null, LIFF_ID:'' }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : 'old';
 const FBP = MODE === 'fb' ? import('./fb.js') : null;
 const $ = s => document.querySelector(s);
@@ -136,7 +137,9 @@ function renderTables(){
     const del = document.createElement('button'); del.className = 'danger' + (armed === t.id ? ' armed' : ''); del.dataset.del = t.id;
     del.textContent = armed === t.id ? '本当に削除する' : '削除';
     tools.append(ren, del);
-    box.append(card(t.name, base + '?t=' + encodeURIComponent(t.id), tools));
+    /* LINEログインを使うときは、LINEで開くURL(liff.line.me)にする */
+    const url = CFG.LIFF_ID ? 'https://liff.line.me/' + CFG.LIFF_ID + '?t=' + encodeURIComponent(t.id) : base + '?t=' + encodeURIComponent(t.id);
+    box.append(card(t.name, url, tools));
   });
 }
 async function addTables(){
@@ -197,7 +200,7 @@ function makeOld(){
 }
 
 if (MODE === 'fb') {
-  $('#fbPanel').hidden = false; $('#baseFb').value = orderUrl;
+  $('#fbPanel').hidden = false; $('#baseFb').value = orderUrl; $('#liffNote').hidden = !CFG.LIFF_ID;
   let off = null;
   FBP.then(fb => fb.watchStaff(u => {
     if (u) {
