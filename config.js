@@ -10,11 +10,12 @@ window.MO_CONFIG = {
     messagingSenderId: '965404320606',
     appId: '1:965404320606:web:7c98a8704eb30d31f1a5cf'
   },
+  LIFF_ID: '2012857995-4PAY37iN',            // LINE DevelopersのLIFFアプリの「LIFF ID」(例: '2001234567-AbCdEfGh')。空のままだとLINEログインなしで動きます
+  LINE_REQUIRED: true,      // true:注文にLINEログインが必須 / false:LINEなしでも注文できる
+  LINE_OA_ID: '@462xwwxj',         // LINE公式アカウントのベーシックID(例: '@123abcde')。入れると、友だちでないお客様に「友だち追加」ボタンを出します
   SHOP_NAME: '出汁と卵 夜',   // 画面上部とQRカードに表示する店名
   ALLOW_NOTE: false,        // true にすると、お客様が商品ごとにメモ(例:氷なし)を書けます
   POLL_MS: 5000,            // 厨房画面の更新間隔(ミリ秒)
   WARN_MIN: 10,             // 注文からこの分数を過ぎると経過時間が黄色に
   LATE_MIN: 20              // この分数を過ぎると赤に
 };
-LIFF_ID: '2001234567-AbCdEfGh',   // ④で控えたLIFF ID
-LINE_OA_ID: '@123abcde',          // ⑥で控えたベーシックID
