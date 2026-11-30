@@ -54,7 +54,9 @@ button:disabled{cursor:default}
 
 /* 写真タイル(写真が無い商品は品名を縦書きで見せる) */
 .photo{position:relative;display:block;aspect-ratio:1/1;border-radius:6px;overflow:hidden;background:var(--panel);container-type:inline-size}
-.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s}
+.photo img.on{opacity:1}
+.photo img.hi{z-index:1}
 .ph{position:absolute;inset:0;display:grid;place-items:center;background:hsl(var(--h,30) 24% 19%)}
 .ph::before{content:"";position:absolute;inset:7px;border:1px solid #ffffff2e}
 .ph span{writing-mode:vertical-rl;white-space:nowrap;font-family:var(--mincho);font-weight:700;font-size:19px;font-size:12cqw;
@@ -415,8 +417,19 @@ function columns(name){
 }
 /* 一覧の小さい写真は小さいサイズで読み込む(Googleドライブの写真のみ。通信量を減らして表示を速くする) */
 const sized = (url, w) => String(url).replace(/^(https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+)(=w\d+)?$/, (_, base) => base + '=w' + w);
-const tile = (m, w = 600) => `<span class="ph" style="--h:${hue(m.cat)}"><span>${columns(m.name)}</span></span>`
-  + (m.img ? `<img src="${esc(sized(m.img, w))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-w="${w}" onerror="imgFail(this)">` : '');
+const LIST_W = 480, BIG_W = 1080;   /* 一覧用と詳細用の写真の幅 */
+const imgTag = (url, w, cls, lazy) => `<img src="${esc(sized(url, w))}" alt=""${cls ? ` class="${cls}"` : ''}${lazy ? ' loading="lazy"' : ' fetchpriority="high"'} decoding="async" referrerpolicy="no-referrer" data-w="${w}" onload="imgOn(this)" onerror="imgFail(this)">`;
+const tile = (m, w = LIST_W) => `<span class="ph" style="--h:${hue(m.cat)}"><span>${columns(m.name)}</span></span>`
+  + (m.img ? imgTag(m.img, w, '', true) : '');
+/* 詳細の写真:一覧で読み込み済みの写真をすぐ出し、大きい写真が届いたら差し替える(読み込み途中の写真は見せない) */
+const bigTile = m => `<span class="ph"></span>` + (m.img ? imgTag(m.img, LIST_W, 'lo') + imgTag(m.img, BIG_W, 'hi') : '');
+function imgOn(el){
+  el.classList.add('on');
+  if (el.classList.contains('hi')) { const lo = el.parentNode && el.parentNode.querySelector('img.lo'); if (lo) setTimeout(() => lo.remove(), 250); }
+}
+const pre = new Set();   /* 指が触れた時点で大きい写真の読み込みを始める */
+function preload(id){ const m = byId(id); if (!m || !m.img || pre.has(m.id)) return; pre.add(m.id); const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = sized(m.img, BIG_W); }
+document.addEventListener('pointerdown', e => { const b = e.target.closest('[data-act="item"]'); if (b) preload(b.dataset.id); }, { passive:true });
 function imgFail(el){   /* 写真の配信元を1回だけ切り替えて再試行し、だめなら品名タイルに戻す */
   const m = el.src.match(/^https:\/\/lh3\.googleusercontent\.com\/d\/([\w-]+)/);
   if (m && !el.dataset.retry) { el.dataset.retry = 1; el.src = 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w' + (el.dataset.w || 800); }
@@ -428,6 +441,7 @@ function imgFail(el){   /* 写真の配信元を1回だけ切り替えて再試�
       updateDots();
     }
     else if (m && card0.classList.contains('rec-card')) card0.outerHTML = recCard({ ...m, img:'' });
+    else if (el.parentNode && el.parentNode.querySelectorAll('img').length > 1) el.remove();   /* 詳細:もう片方の写真は残す */
     else { const ph = el.closest('.photo'); if (ph) ph.remove(); else el.remove(); }
   }
 }
@@ -458,7 +472,7 @@ function catHtml(c, i, list){
 }
 function recCard(m){
   return m.img
-    ? `<button class="rec-card" data-act="item" data-id="${esc(m.id)}"><span class="photo">${tile(m, 1080)}</span>
+    ? `<button class="rec-card" data-act="item" data-id="${esc(m.id)}"><span class="photo">${tile(m, BIG_W)}</span>
        <span class="cap"><b>${esc(m.name)}</b><i>${yen(m.price)}</i></span></button>`
     : `<button class="rec-card txt" data-act="item" data-id="${esc(m.id)}"><small>おすすめ</small><b>${esc(m.name)}</b><i>${yen(m.price)}</i></button>`;
 }
@@ -468,7 +482,7 @@ function card(m){
   if (!m.img) return `<button class="item txt${m.sold ? ' sold' : ''}" ${attrs}><span class="qty-dot" hidden></span>
     <span class="info"><span class="nm">${esc(m.name)}${m.badge && !m.sold ? `<span class="tag">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="so">売り切れ</span>' : ''}</span><span class="pr">${yen(m.price)}</span></span></button>`;
   return `<button class="item pic${m.sold ? ' sold' : ''}" ${attrs}>
-    <span class="photo">${tile(m, 900)}${m.badge && !m.sold ? `<span class="badge">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="stamp">売り切れ</span>' : ''}<span class="qty-dot" hidden></span></span>
+    <span class="photo">${tile(m)}${m.badge && !m.sold ? `<span class="badge">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="stamp">売り切れ</span>' : ''}<span class="qty-dot" hidden></span></span>
     <span class="info"><span class="nm">${esc(m.name)}</span><span class="pr">${yen(m.price)}</span></span></button>`;
 }
 function updateDots(){
@@ -499,7 +513,7 @@ function openItem(id){
   S.view = 'item'; S.draft = { id, qty:1, sel:{} };
   const groups = (m.opts || []).filter(g => g && g.name && (g.choices || []).length);
   sheet('商品を追加', `<div class="detail">
-      ${m.img ? `<span class="photo">${tile(m, 1080)}</span>` : ''}
+      ${m.img ? `<span class="photo">${bigTile(m)}</span>` : ''}
       <h4>${esc(m.name)}</h4><p class="pr">${price(m.price)}</p>
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ''}
       ${groups.map((g, gi) => `<div class="og" data-g="${gi}"><p>${esc(g.name)}<em>${g.required === false ? (g.multi ? '任意・複数可' : '任意') : (g.multi ? '必須・複数可' : '必須')}</em></p>
