@@ -9,13 +9,15 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
+const VER = '1130c';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
 try {   /* 端末に保存して、2回目以降はすぐ表示する */
-  db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+  /* 通信の方式を自動で選ぶ(お店のWi-Fiが常時接続を通さないときは、別の方式に切り替える) */
+  db = F.initializeFirestore(app, { experimentalAutoDetectLongPolling: true, localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
 } catch (e) {
-  db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
+  db = F.initializeFirestore(app, { experimentalAutoDetectLongPolling: true, localCache: F.memoryLocalCache() });
 }
 
 const LINES = F.collection(db, 'lines');
@@ -116,20 +118,44 @@ async function getMenu() {
   const s = await F.getDoc(MENU);
   return s.exists() ? (s.data().list || []) : [];
 }
-/* 1品の売り切れを切り替える(会計画面から)。同時に他の端末が保存しても消えないよう、最新のメニューを読んでから書く */
+/* 営業日(この時刻より前は前日扱い)。売切は営業日が変わると自動で解除する */
+const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR ?? 4) || 0, 0), 12);
+const bizDay = () => { const d = new Date(Date.now() - DAY0 * 3600e3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const pmap = list => { const p = {}; list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden }; }); return p; };
+const withDay = (m, sold, day) => { const x = { ...m, sold }; if (sold) x.soldDay = day; else delete x.soldDay; return x; };
+/* 1品の売り切れを切り替える(ホール画面から)。同時に他の端末が保存しても消えないよう、最新のメニューを読んでから書く */
 async function setSold(id, sold) {
   await timeout(F.runTransaction(db, async tx => {
     const s = await tx.get(MENU); if (!s.exists()) throw new Error('メニューがありません');
-    const list = (s.data().list || []).map(m => m.id === id ? { ...m, sold } : m);
-    const p = {}; list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden }; });
-    tx.set(MENU, { ...s.data(), list, p, updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
+    const list = (s.data().list || []).map(m => m.id === id ? withDay(m, sold, bizDay()) : m);
+    tx.set(MENU, { ...s.data(), list, p: pmap(list), updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
   }));
   return { ok: true };
 }
+/* 前の営業日までに売切にした商品を販売中に戻す(スタッフの画面を開いたときと、開いている間10分ごとに実行) */
+async function clearOldSold() {
+  const today = bizDay();
+  const cur = await F.getDoc(MENU).catch(() => null);
+  if (!cur || !cur.exists() || !(cur.data().list || []).some(m => m.sold && m.soldDay !== today)) return { ok: true, cleared: 0 };
+  let cleared = 0;
+  await timeout(F.runTransaction(db, async tx => {
+    const s = await tx.get(MENU); if (!s.exists()) return;
+    cleared = 0;
+    const list = (s.data().list || []).map(m => {
+      if (!m.sold || m.soldDay === today) return m;
+      if (!m.soldDay) return withDay(m, true, today);   /* 日付のない古い売切は、今日の売切として扱う(明日解除) */
+      cleared++; return withDay(m, false);
+    });
+    tx.set(MENU, { ...s.data(), list, p: pmap(list), updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
+  }));
+  return { ok: true, cleared };
+}
 async function saveMenu(list) {
-  const p = {};
-  list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden }; });
   const old = await F.getDoc(MENU);
+  /* 売切の日付を引き継ぐ(メニュー管理で新しく売切にした商品は今日の日付) */
+  const days = new Map(old.exists() ? (old.data().list || []).filter(m => m.sold && m.soldDay).map(m => [String(m.id), m.soldDay]) : []);
+  list = list.map(m => withDay(m, !!m.sold, days.get(String(m.id)) || bizDay()));
+  const p = pmap(list);
   const b = F.writeBatch(db);
   if (old.exists()) b.set(MENU_PREV, { ...old.data(), savedAt: F.serverTimestamp() });   /* 直前の内容を控えておく */
   b.set(MENU, { list, p, updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
@@ -306,7 +332,7 @@ function watchOnline(cb) {
   addEventListener('online', f); addEventListener('offline', f); f();
 }
 
-export { anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
+export { VER, clearOldSold, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
   watchTable, watchTables, addTable, deleteTable, renameTable, openTable, closeTable, newSession, watchKitchen, watchHall, setCooked,
   staffOrder, getSettings, saveSettings, setSold,
   signInLine, myUid, isLineUser, getCustomer, createCustomer, updateProfile, recordOrder, watchCustomers, customerLines,
