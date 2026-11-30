@@ -82,14 +82,34 @@ button:disabled{cursor:default}
 .side button{display:block;width:100%;text-align:left;padding:18px 5px 18px 10px;font-size:12px;line-height:1.35;
   color:var(--dim);border-right:3px solid transparent;word-break:break-all}
 .side button[aria-current=true]{color:var(--text);font-weight:700;border-right-color:var(--accent);background:var(--bg)}
-.list{padding:0 14px 0 12px}
+.list{padding:0 10px 0 10px}
 .cat{padding-top:20px}
 .cat h2{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:900;margin-bottom:12px}
 .cat h2::after{content:"";flex:1;border-top:2px dotted var(--line)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 10px}
-.item{display:block;width:100%;text-align:left;min-width:0}
-.item .nm{display:block;font-weight:700;font-size:15px;line-height:1.3;margin-top:8px}
-.item .pr{display:block;color:#e9e3d7;font-size:16px;font-weight:700;margin-top:3px;line-height:1.3}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+.tlist{margin-top:4px}
+/* 写真のある商品:1行に2品 */
+.item{position:relative;display:block;width:100%;text-align:left;min-width:0}
+.item.pic{padding:0 0 16px}
+.item.pic .photo{border-radius:10px}
+.item .info{display:block;margin-top:8px}
+.item.txt .info{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.item .nm{display:block;font-weight:700;font-size:15px;line-height:1.3;min-width:0}
+.item .pr{display:block;flex:none;color:#e9e3d7;font-size:16px;font-weight:700;line-height:1.3;margin-top:3px}
+.item.txt .pr{margin-top:0}
+/* 写真のない商品:文字だけの行 */
+.item.txt{padding:15px 2px;border-bottom:1px solid var(--line)}
+.item.txt .info{margin-top:0}
+.item.txt .nm{font-weight:600}
+.item.txt .tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:3px;background:var(--hot);color:#fff;font-size:11px;font-weight:700;vertical-align:2px}
+.item.txt .so{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:var(--dim)}
+.item.txt .qty-dot{top:50%;right:auto;left:-10px;transform:translateY(-50%);min-width:22px;height:22px;font-size:12px;padding:0 6px}
+.item.txt:has(.qty-dot:not([hidden])) .nm{padding-left:18px}
+.tlist .item.txt:first-child{border-top:1px solid var(--line)}
+.rec-card.txt{padding:22px 18px;border-radius:10px;background:var(--panel);border:1px solid var(--line);align-self:stretch}
+.rec-card.txt b{display:block;font-size:18px;font-weight:900}
+.rec-card.txt i{display:block;margin-top:6px;font-style:normal;font-size:16px;font-weight:700;color:#f0eadf}
+.rec-card.txt small{display:block;margin-bottom:8px;font-size:11px;font-weight:700;color:var(--accent)}
 .taxnote{padding-top:14px;margin-bottom:-6px;font-size:12px;color:var(--mute);text-align:right}
 .tin{display:inline-block;margin-left:3px;font-size:12px;font-weight:500;color:var(--mute);white-space:nowrap}
 .cap .tin{color:#cfc9bd}
@@ -101,6 +121,7 @@ button:disabled{cursor:default}
   background:var(--hot);color:#fff;font-size:11px;font-weight:700}
 .item.sold .photo::after{content:"";position:absolute;inset:0;background:#000000a8}
 .item.sold .nm,.item.sold .pr{color:var(--dim)}
+.item.txt.sold .nm{text-decoration:line-through}
 .stamp{position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-12deg);
   border:2px solid #fff;padding:2px 10px;font-weight:900;font-size:13px;white-space:nowrap;background:#0005}
 .qty-dot{position:absolute;z-index:3;top:6px;right:6px;min-width:26px;height:26px;padding:0 7px;border-radius:13px;
@@ -132,7 +153,7 @@ button:disabled{cursor:default}
   background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:16px}
 .primary:disabled{background:var(--chip);color:var(--dim)}
 .ghost{display:block;width:100%;padding:14px;margin-top:8px;border-radius:12px;color:var(--mute);font-weight:700}
-.detail .photo{aspect-ratio:4/3;border-radius:10px}
+.detail .photo{aspect-ratio:1/1;border-radius:10px}   /* 写真はすべて正方形にそろえる */
 .detail .ph span{font-size:30px;font-size:10cqw}
 .detail h4{font-size:20px;font-weight:900;margin-top:14px}
 .detail .pr{color:#e9e3d7;font-size:19px;font-weight:700;margin-top:2px}
@@ -192,7 +213,7 @@ button:disabled{cursor:default}
   max-width:88vw;padding:12px 18px;border-radius:99px;background:#f6f2e9;color:#231f1a;font-weight:700;font-size:14px;
   transition:transform .25s;box-shadow:0 6px 20px #0008}
 .toast.on{transform:translate(-50%,0)}
-@media (min-width:640px){.grid{grid-template-columns:repeat(3,1fr)}.rec-track{padding:0 28%}}
+@media (min-width:640px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.rec-track{padding:0 28%}}
 @media (prefers-reduced-motion:reduce){.sheet,.sheet.on,.scrim,.toast{transition:none}}
 </style>
 </head>
@@ -394,12 +415,21 @@ function columns(name){
 }
 /* 一覧の小さい写真は小さいサイズで読み込む(Googleドライブの写真のみ。通信量を減らして表示を速くする) */
 const sized = (url, w) => String(url).replace(/^(https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+)(=w\d+)?$/, (_, base) => base + '=w' + w);
-const tile = (m, w = 400) => `<span class="ph" style="--h:${hue(m.cat)}"><span>${columns(m.name)}</span></span>`
+const tile = (m, w = 600) => `<span class="ph" style="--h:${hue(m.cat)}"><span>${columns(m.name)}</span></span>`
   + (m.img ? `<img src="${esc(sized(m.img, w))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-w="${w}" onerror="imgFail(this)">` : '');
 function imgFail(el){   /* 写真の配信元を1回だけ切り替えて再試行し、だめなら品名タイルに戻す */
   const m = el.src.match(/^https:\/\/lh3\.googleusercontent\.com\/d\/([\w-]+)/);
   if (m && !el.dataset.retry) { el.dataset.retry = 1; el.src = 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w' + (el.dataset.w || 800); }
-  else el.remove();
+  else {   /* 写真が読み込めないときは文字だけの表示にする */
+    const card0 = el.closest('.item, .rec-card'), m = card0 && byId(card0.dataset.id);
+    if (m && card0.classList.contains('item')) {   /* そのカテゴリを並べ直す */
+      const sec = card0.closest('.cat'); m.img = '';
+      if (sec) { const i = +sec.id.slice(4); sec.outerHTML = catHtml(m.cat, i, shown().filter(x => x.cat === m.cat)); } else card0.outerHTML = card(m);
+      updateDots();
+    }
+    else if (m && card0.classList.contains('rec-card')) card0.outerHTML = recCard({ ...m, img:'' });
+    else { const ph = el.closest('.photo'); if (ph) ph.remove(); else el.remove(); }
+  }
 }
 const shown = () => S.group === 'all' ? S.menu : S.menu.filter(m => m.group === S.group);
 
@@ -411,22 +441,35 @@ function renderAll(){
 
   const rec = S.group === 'all' ? S.menu.filter(m => m.rec && !m.sold) : [];
   $('#rec').hidden = !rec.length;
-  $('#recTrack').innerHTML = rec.map(m =>
-    `<button class="rec-card" data-act="item" data-id="${esc(m.id)}"><span class="photo">${tile(m, 800)}</span>
-     <span class="cap"><b>${esc(m.name)}</b><i>${yen(m.price)}</i></span></button>`).join('');
+  $('#recTrack').innerHTML = rec.map(recCard).join('');
   $('#recDots').innerHTML = rec.length > 1 ? rec.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : '';
 
   const items = shown(), cats = [...new Set(items.map(m => m.cat))];
   $('#side').innerHTML = cats.map((c, i) => `<button data-act="jump" data-i="${i}" aria-current="${i === 0}">${esc(c)}</button>`).join('');
   $('#list').innerHTML = cats.length ? cats.map((c, i) =>
-    `<section class="cat" id="cat-${i}"><h2>${esc(c)}</h2><div class="grid">${items.filter(m => m.cat === c).map(card).join('')}</div></section>`).join('')
+    catHtml(c, i, items.filter(m => m.cat === c))).join('')
     : '<p class="state">表示できる商品がありません。</p>';
   updateDots(); renderCartbar();
 }
+/* カテゴリごとに、写真のある商品(2列)→ 写真のない商品(文字の行)の順に並べる */
+function catHtml(c, i, list){
+  const pics = list.filter(m => m.img), txts = list.filter(m => !m.img);
+  return `<section class="cat" id="cat-${i}"><h2>${esc(c)}</h2>${pics.length ? `<div class="grid">${pics.map(card).join('')}</div>` : ''}${txts.length ? `<div class="tlist">${txts.map(card).join('')}</div>` : ''}</section>`;
+}
+function recCard(m){
+  return m.img
+    ? `<button class="rec-card" data-act="item" data-id="${esc(m.id)}"><span class="photo">${tile(m, 1080)}</span>
+       <span class="cap"><b>${esc(m.name)}</b><i>${yen(m.price)}</i></span></button>`
+    : `<button class="rec-card txt" data-act="item" data-id="${esc(m.id)}"><small>おすすめ</small><b>${esc(m.name)}</b><i>${yen(m.price)}</i></button>`;
+}
+/* 写真がある商品は大きな写真つき、ない商品は文字だけの行 */
 function card(m){
-  return `<button class="item${m.sold ? ' sold' : ''}" data-act="item" data-id="${esc(m.id)}"${m.sold ? ' disabled' : ''}>
-    <span class="photo">${tile(m)}${m.badge && !m.sold ? `<span class="badge">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="stamp">売り切れ</span>' : ''}<span class="qty-dot" hidden></span></span>
-    <span class="nm">${esc(m.name)}</span><span class="pr">${yen(m.price)}</span></button>`;
+  const attrs = `data-act="item" data-id="${esc(m.id)}"${m.sold ? ' disabled' : ''}`;
+  if (!m.img) return `<button class="item txt${m.sold ? ' sold' : ''}" ${attrs}><span class="qty-dot" hidden></span>
+    <span class="info"><span class="nm">${esc(m.name)}${m.badge && !m.sold ? `<span class="tag">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="so">売り切れ</span>' : ''}</span><span class="pr">${yen(m.price)}</span></span></button>`;
+  return `<button class="item pic${m.sold ? ' sold' : ''}" ${attrs}>
+    <span class="photo">${tile(m, 900)}${m.badge && !m.sold ? `<span class="badge">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="stamp">売り切れ</span>' : ''}<span class="qty-dot" hidden></span></span>
+    <span class="info"><span class="nm">${esc(m.name)}</span><span class="pr">${yen(m.price)}</span></span></button>`;
 }
 function updateDots(){
   document.querySelectorAll('.item').forEach(el => {
@@ -456,7 +499,7 @@ function openItem(id){
   S.view = 'item'; S.draft = { id, qty:1, sel:{} };
   const groups = (m.opts || []).filter(g => g && g.name && (g.choices || []).length);
   sheet('商品を追加', `<div class="detail">
-      <span class="photo">${tile(m, 800)}</span>
+      ${m.img ? `<span class="photo">${tile(m, 1080)}</span>` : ''}
       <h4>${esc(m.name)}</h4><p class="pr">${price(m.price)}</p>
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ''}
       ${groups.map((g, gi) => `<div class="og" data-g="${gi}"><p>${esc(g.name)}<em>${g.required === false ? (g.multi ? '任意・複数可' : '任意') : (g.multi ? '必須・複数可' : '必須')}</em></p>
