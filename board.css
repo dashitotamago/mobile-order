@@ -27,6 +27,7 @@ button:disabled{opacity:.45;cursor:default}
 .seg button{min-height:38px;padding:0 14px;border-radius:8px;font-weight:700;font-size:14px;color:#d9d3c7}
 .seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .tbtn{min-height:44px;padding:0 16px;border-radius:10px;background:var(--chip);font-weight:700;font-size:14px}
+.tbtn.add{background:var(--accent);color:var(--accent-ink)}
 
 /* 絞り込み(カテゴリ・商品) */
 .filters{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;scrollbar-width:none}
