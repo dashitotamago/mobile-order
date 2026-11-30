@@ -203,6 +203,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   <p class="count">未会計<b id="nTables">0</b>卓 / 合計<b id="nSum">0円</b></p>
   <button class="tbtn" id="histBtn">会計履歴・領収書</button>
   <button class="tbtn" id="guideBtn" hidden>卓の案内 <span id="openCount"></span></button>
+  <button class="tbtn" id="soldBtn" hidden>売切の設定</button>
   <button class="addbtn" id="entryBtn" hidden>＋ 注文・席料を入力</button>
   <p class="stat" id="stat">接続中…</p>
 </header>
@@ -411,10 +412,11 @@ $('#detail').addEventListener('click', e => {
   else if (e.target.closest('[data-add]')) { const t = S.tables.find(x => x.table === S.sel); StaffTools.openEntry(t && t.lines.find(l => l.tableId)?.tableId, e.target.closest('[data-add]').dataset.add); }
 });
 
-/* ===== 注文・席料の入力 / 卓の案内(staff-tools.js・Firebase版。売切の設定はホール画面) ===== */
+/* ===== 注文・席料の入力 / 卓の案内 / 売切の設定(staff-tools.js・Firebase版) ===== */
 const curTableId = () => S.sel ? S.tables.find(x => x.table === S.sel)?.lines.find(l => l.tableId)?.tableId : null;
 $('#entryBtn').addEventListener('click', () => StaffTools.openEntry(curTableId(), 'menu'));
 $('#guideBtn').addEventListener('click', () => StaffTools.openGuide());
+$('#soldBtn').addEventListener('click', () => StaffTools.openSold());
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; } });
 
 /* ===== 会計済 / 取り消し ===== */
@@ -593,7 +595,7 @@ if (MODE === 'fb') {
     if (u) {
       $('#gate').hidden = true;
       if (!off) {
-        $('#entryBtn').hidden = false; $('#guideBtn').hidden = false;
+        $('#entryBtn').hidden = false; $('#guideBtn').hidden = false; $('#soldBtn').hidden = false;
         const clear = () => fb.clearOldSold().catch(() => {});   /* 前の営業日の売切を自動で解除 */
         clear(); setInterval(clear, 10 * 60e3);
         StaffTools.init({ fbp:FBP, snack, onAdded:r => { S.sel = r.table; S.sig = null; render(); } });
