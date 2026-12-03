@@ -15,7 +15,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1203a');
+  add('modulepreload', 'fb.js?v=1203b');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -168,6 +168,13 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 .hrow .hm{font-weight:900;font-size:17px;width:4em}
 .hrow .tb{flex:1;font-size:14px;color:var(--mute)}
 .hrow .tb b{color:var(--text);font-size:16px;margin-right:8px}
+.hsum{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.hsum div{display:grid;gap:2px;min-width:140px;padding:12px 14px;border-radius:10px;background:var(--panel)}
+.hsum span{font-size:12.5px;font-weight:700;color:var(--mute)}
+.hsum b{font-size:20px;font-weight:900}
+.hsum small{font-size:12px;color:var(--mute)}
+.pm{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:4px;font-style:normal;font-size:12px;font-weight:800;background:#3a3631;color:#e9e3d7}
+.pm.card{background:#22344a;color:#cfe3ff}
 .hrow .am{font-weight:900;font-size:17px}
 .hrow button{min-height:42px;padding:0 14px;border-radius:9px;background:var(--chip);font-weight:700;font-size:14px}
 /* 紙の中身(画面のプレビューと印刷で共通) */
@@ -208,6 +215,29 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 .mcard p{font-size:13px;color:var(--mute)}
 .mcard button{min-height:52px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:16px}
 .mcard button:disabled{background:var(--chip);color:var(--mute)}
+.pay2{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;max-width:980px;margin:0 auto}
+@media (min-width:820px){.pay2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.plabel{font-size:14px;font-weight:700;color:var(--mute)}
+.pdue{font-size:44px;font-weight:900;letter-spacing:.01em;margin:2px 0 14px}
+.pmeth{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.pmeth button{min-height:60px;border-radius:12px;background:var(--chip);font-size:19px;font-weight:900;color:#d9d3c7}
+.pmeth button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.pbox{display:flex;align-items:baseline;justify-content:space-between;padding:14px 16px;border-radius:12px;background:var(--panel);margin-bottom:8px}
+.pbox span{font-size:15px;font-weight:700;color:var(--mute)}
+.pbox b{font-size:32px;font-weight:900}
+.pbox.chg b{color:#7fd39a}
+.pbox.chg.short b{color:var(--alert);font-size:24px}
+.pnote{padding:16px;border-radius:12px;background:var(--panel);font-size:15px;line-height:1.7;color:var(--text)}
+.pgo{width:100%;min-height:64px;margin-top:10px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-size:18px;font-weight:900}
+.pgo:disabled{background:var(--chip);color:var(--mute)}
+.pkeys{display:grid;gap:8px;align-content:start}
+#paySheet:has(#payCash[hidden]) .pkeys{visibility:hidden}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.quick button{min-height:54px;border-radius:12px;background:#3a3631;font-size:15px;font-weight:800}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.keys button{min-height:68px;border-radius:12px;background:var(--panel);font-size:28px;font-weight:800}
+.keys button:active,.quick button:active{background:var(--chip)}
+.clr{min-height:54px;border-radius:12px;background:var(--chip);font-size:16px;font-weight:800}
 @media (prefers-reduced-motion:reduce){.snack{transition:none}}
 </style>
 </head>
@@ -277,6 +307,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   <div class="body">
     <div class="rcf" style="max-width:360px"><label>営業日<input type="date" id="hDate"></label></div>
     <p class="note" style="margin-top:8px;color:var(--mute);font-size:13px">会計済にしたお会計の一覧です。あとからレシート・領収書を発行できます。</p>
+    <div class="hsum" id="hSum"></div>
     <div class="hlist" id="hList"></div>
   </div>
 </div>
@@ -288,16 +319,39 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
     <p class="mlead" style="margin-top:14px">時間帯の名前・開始時刻は、分析画面の「昼・夜の設定」で変えられます。</p>
   </div>
 </div>
+<div class="entry" id="paySheet" hidden role="dialog" aria-modal="true" aria-labelledby="payTitle">
+  <header><h2 id="payTitle">お会計 <span id="payTable"></span></h2><button class="x" data-pclose aria-label="閉じる">✕</button></header>
+  <div class="body">
+    <div class="pay2">
+      <div class="pleft">
+        <p class="plabel">お会計(税込)</p>
+        <p class="pdue" id="payDue">0円</p>
+        <div class="pmeth" id="payMethods" role="group" aria-label="支払方法"><button data-method="cash" aria-pressed="true">現金</button><button data-method="card" aria-pressed="false">クレジット</button></div>
+        <div id="payCash">
+          <div class="pbox"><span>お預り</span><b id="payRecv">0円</b></div>
+          <div class="pbox chg" id="payChangeBox"><span>お釣り</span><b id="payChange">-</b></div>
+        </div>
+        <p class="pnote" id="payCard" hidden>カード端末で決済が終わってから、下のボタンを押してください。</p>
+        <button class="pgo" id="payGo" disabled>会計済にする</button>
+      </div>
+      <div class="pkeys" id="payKeys">
+        <div class="quick"><button data-key="just">ちょうど</button><button data-key="+1000">+1,000</button><button data-key="+5000">+5,000</button><button data-key="+10000">+10,000</button></div>
+        <div class="keys"><button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button><button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button><button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="0">0</button><button data-key="00">00</button><button data-key="BS" aria-label="1文字消す">⌫</button></div>
+        <button class="clr" data-key="C">クリア</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="printArea"></div>
 
-<div class="snack" id="snack" role="status"><span id="snackText"></span><button id="snackBtn" hidden>取り消す</button></div>
+<div class="snack" id="snack" role="status"><span id="snackText"></span><button id="snackRc" hidden>レシート</button><button id="snackBtn" hidden>取り消す</button></div>
 
 <script>
 /* ===== 設定(config.js で上書き) ===== */
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', CASHIER_POLL_MS:10000 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1203b') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -337,9 +391,14 @@ async function call(action, extra = {}){
       const before = [...last].map(([id, session]) => ({ id, session, open:true }));
       /* 会計済:卓を空席にして新しい区切りにする(ホールが案内するまで、どの端末からも注文できない) */
       const r = await fb.setPaid(ids, true, before.map(x => ({ id:x.id, session:fb.newSession(), open:false })));
-      return { ok:true, stamp:r.payId, ids, before };
+      let payWarn = '';
+      if (extra.method) {
+        try { await fb.recordPayment(r.payId, { table:t.table, method:extra.method.method, amount:extra.method.amount, subtotal:t.total, received:extra.method.received, change:extra.method.change }); }
+        catch (er) { payWarn = '支払方法を保存できませんでした(Firestoreのルールを更新してください)'; }
+      }
+      return { ok:true, stamp:r.payId, ids, before, payWarn };
     }
-    if (action === 'unpay') { await fb.setPaid(extra.ids, false, extra.before || []); return { ok:true }; }
+    if (action === 'unpay') { await fb.setPaid(extra.ids, false, extra.before || []); fb.deletePayment(extra.stamp).catch(() => {}); return { ok:true }; }
     return { ok:true };
   }
   if (DEMO) {
@@ -422,7 +481,7 @@ function render(){
     <div class="total"><span>お会計金額${TAX_PM ? '(税込)' : ''}</span><b>${yen(incl(t.total))}</b></div>
     ${waiting ? `<p class="warn">まだ提供していない商品が${waiting}品あります。</p>` : ''}
     <div class="dbtns rcb"><button data-rcpt="receipt">レシート</button><button data-rcpt="ryoshu">領収書</button></div>
-    <button class="pay" data-pay${S.paying ? ' disabled' : ''}>${S.paying ? '処理中…' : '会計済にする'}</button>
+    <button class="pay" data-pay${S.paying ? ' disabled' : ''}>${S.paying ? '処理中…' : 'お会計(現金・クレジット)'}</button>
     <p class="hint">会計済にすると、この卓の注文履歴と金額が0に戻り、卓は空席になります。次のお客様はホール画面で「案内」を押すまで注文できません。お会計のたびに押してください。</p>`;
 }
 $('#tables').addEventListener('click', e => {
@@ -431,7 +490,7 @@ $('#tables').addEventListener('click', e => {
 });
 $('#detail').addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { S.sel = null; render(); }
-  else if (e.target.closest('[data-pay]')) pay();
+  else if (e.target.closest('[data-pay]')) openPay();
   else if (e.target.closest('[data-rcpt]')) { const t = S.tables.find(x => x.table === S.sel); if (t) openReceipt({ table:t.table, lines:t.lines, at:Date.now(), no:'' }, e.target.closest('[data-rcpt]').dataset.rcpt); }
   else if (e.target.closest('[data-add]')) { const t = S.tables.find(x => x.table === S.sel); StaffTools.openEntry(t && t.lines.find(l => l.tableId)?.tableId, e.target.closest('[data-add]').dataset.add); }
 });
@@ -479,26 +538,78 @@ $('#soldBtn').addEventListener('click', () => StaffTools.openSold());
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modeSheet').hidden) { $('#modeSheet').hidden = true; document.body.style.overflow = ''; return; } if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; } });
 
 /* ===== 会計済 / 取り消し ===== */
-async function pay(){
+async function pay(method){
   const t = S.tables.find(x => x.table === S.sel); if (!t || S.paying) return;
   S.paying = true; render();
   try {
-    const res = await call('pay', { table:t.table, total:t.total });
+    const res = await call('pay', { table:t.table, total:t.total, method });
     S.paying = false;
     if (!res.ok) { if (res.auth) return openGate(res.error); await poll(); render(); return snack(res.error || '会計済にできませんでした。'); }
     S.last = { table:t.table, stamp:res.stamp, ids:res.ids, before:res.before };
-    S.lastPaid = { table:t.table, lines:t.lines, at:Date.now(), no:String(res.stamp || '') };
+    S.lastPaid = { table:t.table, lines:t.lines, at:Date.now(), no:String(res.stamp || ''), method:method.method, received:method.received };
     S.tables = S.tables.filter(x => x.table !== t.table); S.sel = null; render();
-    snack(`卓${t.table} を会計済にしました(${TAX_PM ? '税込 ' : ''}${yen(incl(t.total))})。レシート・領収書は「会計履歴・領収書」から出せます`, true);
+    closePay();
+    snack(`卓${t.table} を会計済にしました(${method.method === 'cash' ? `現金 ${yen(incl(t.total))}・お釣り ${yen(method.change)}` : `クレジット ${yen(incl(t.total))}`})${res.payWarn ? '。' + res.payWarn : ''}`, true);
+    return true;
   } catch (e) { S.paying = false; render(); snack('会計済にできませんでした。通信状況を確認して、もう一度押してください。'); }
+  renderPay();
 }
+
+/* ===== お会計(支払方法の選択と、現金のときの電卓) ===== */
+const PY = { method:'cash', recv:'' };
+const PAY_LABEL = { cash:'現金', card:'クレジット' };
+function openPay(){
+  const t = S.tables.find(x => x.table === S.sel); if (!t) return;
+  PY.method = 'cash'; PY.recv = '';
+  $('#paySheet').hidden = false; document.body.style.overflow = 'hidden'; renderPay();
+}
+function closePay(){ $('#paySheet').hidden = true; if ([...document.querySelectorAll('.entry')].every(x => x.hidden)) document.body.style.overflow = ''; }
+function renderPay(){
+  if ($('#paySheet').hidden) return;
+  const t = S.tables.find(x => x.table === S.sel); if (!t) return closePay();
+  const due = incl(t.total), recv = Number(PY.recv) || 0, change = recv - due;
+  $('#payTable').textContent = `卓 ${t.table}`;
+  $('#payDue').textContent = yen(due);
+  document.querySelectorAll('#payMethods button').forEach(b => b.setAttribute('aria-pressed', b.dataset.method === PY.method));
+  $('#payCash').hidden = PY.method !== 'cash'; $('#payCard').hidden = PY.method !== 'card';
+  $('#payRecv').textContent = recv ? yen(recv) : '0円';
+  $('#payChange').textContent = PY.recv === '' ? '-' : change >= 0 ? yen(change) : `あと ${yen(-change)}`;
+  $('#payChangeBox').classList.toggle('short', PY.recv !== '' && change < 0);
+  const ok = PY.method === 'card' || (PY.recv !== '' && change >= 0);
+  $('#payGo').disabled = !ok || S.paying;
+  $('#payGo').textContent = S.paying ? '処理中…' : PY.method === 'cash' ? (ok ? `会計済にする(お釣り ${yen(change)})` : 'お預り金額を入れてください') : 'クレジットで会計済にする';
+}
+function keyIn(k){
+  if (k === 'C') PY.recv = '';
+  else if (k === 'BS') PY.recv = PY.recv.slice(0, -1);
+  else if (k === 'just') { const t = S.tables.find(x => x.table === S.sel); PY.recv = String(incl(t.total)); }
+  else if (k.startsWith('+')) PY.recv = String((Number(PY.recv) || 0) + Number(k.slice(1)));
+  else if (/^\d+$/.test(k)) PY.recv = (PY.recv + k).replace(/^0+(?=\d)/, '').slice(0, 7);
+  renderPay();
+}
+$('#paySheet').addEventListener('click', e => {
+  if (e.target.closest('[data-pclose]')) return closePay();
+  const m = e.target.closest('[data-method]'); if (m) { PY.method = m.dataset.method; return renderPay(); }
+  const k = e.target.closest('[data-key]'); if (k) return keyIn(k.dataset.key);
+  if (e.target.closest('#payGo')) {
+    const t = S.tables.find(x => x.table === S.sel); if (!t) return;
+    const due = incl(t.total), recv = Number(PY.recv) || 0;
+    pay(PY.method === 'cash' ? { method:'cash', amount:due, received:recv, change:recv - due } : { method:'card', amount:due, received:0, change:0 });
+  }
+});
+document.addEventListener('keydown', e => {   /* キーボードでも打てる */
+  if ($('#paySheet').hidden || PY.method !== 'cash' || e.target.closest('input')) return;
+  if (/^\d$/.test(e.key)) keyIn(e.key); else if (e.key === 'Backspace') keyIn('BS'); else if (e.key === 'Escape') closePay(); else if (e.key === 'Enter' && !$('#payGo').disabled) $('#payGo').click(); else return;
+  e.preventDefault();
+});
+$('#snackRc').addEventListener('click', () => { $('#snack').classList.remove('on'); if (S.lastPaid) openReceipt(S.lastPaid, 'receipt'); });
 $('#snackBtn').addEventListener('click', async () => {
   const last = S.last; S.last = null; $('#snack').classList.remove('on'); if (!last) return;
   try { const res = await call('unpay', last); if (!res.ok) throw new Error(res.error); S.sel = last.table; S.sig = null; render(); await poll(); }
   catch (e) { snack('取り消せませんでした。通信状況を確認してください。'); }
 });
 function snack(text, undo){
-  $('#snackText').textContent = text; $('#snackBtn').hidden = !undo; $('#snack').classList.add('on');
+  $('#snackText').textContent = text; $('#snackBtn').hidden = !undo; $('#snackRc').hidden = !undo || !S.lastPaid; $('#snack').classList.add('on');
   clearTimeout(snack.t); snack.t = setTimeout(() => { $('#snack').classList.remove('on'); if (undo) S.last = null; }, undo ? 10000 : 4500);
 }
 
@@ -547,6 +658,7 @@ function rcHtml(){
     <div class="ln sub"><span>(${rate}%対象 ¥${total.toLocaleString('ja-JP')})</span><span></span></div>
     <div class="ln"><span>消費税(${rate}%)</span><span>¥${tax.toLocaleString('ja-JP')}</span></div>` : ''}
     <div class="ln big"><span>合計</span><span>¥${sum.toLocaleString('ja-JP')}</span></div>
+    ${r.method === 'card' ? '<div class="ln"><span>お支払い</span><span>クレジット</span></div>' : r.method === 'cash' && !paid ? '<div class="ln"><span>お支払い</span><span>現金</span></div>' : ''}
     ${paid ? `<div class="ln"><span>お預り</span><span>¥${paid.toLocaleString('ja-JP')}</span></div><div class="ln"><span>お釣り</span><span>¥${Math.max(paid - sum, 0).toLocaleString('ja-JP')}</span></div>` : ''}
     <hr><div class="c sub">ご来店ありがとうございました</div>
   </div>`;
@@ -562,7 +674,7 @@ function rcRender(){
 }
 function openReceipt(data, kind){
   RC.data = data; RC.kind = kind || 'receipt';
-  $('#rcTo').value = ''; $('#rcFor').value = RC.set.tadashi || 'お食事代として'; $('#rcRe').checked = !!data.reissue; $('#rcPaid').value = '';
+  $('#rcTo').value = ''; $('#rcFor').value = RC.set.tadashi || 'お食事代として'; $('#rcRe').checked = !!data.reissue; $('#rcPaid').value = data.method === 'cash' && data.received ? data.received : '';
   $('#rcSet').hidden = true;
   $('#rcSheet').hidden = false; document.body.style.overflow = 'hidden'; rcRender();
 }
@@ -605,6 +717,9 @@ async function loadHist(){
       const lines = (await (await FBP).getLines(from - 864e5, to)).filter(l => l.paid && l.payId && (l.paidAt || l.at) >= from && (l.paidAt || l.at) < to);
       const by = new Map(); lines.forEach(l => { if (!by.has(l.payId)) by.set(l.payId, []); by.get(l.payId).push(l); });
       pays = [...by].map(([no, ls]) => ({ no, table:ls[0].table, lines:ls, at:Math.max(...ls.map(l => l.paidAt || l.at)) }));
+      /* 支払方法(現金・クレジット)を付ける */
+      const pm = new Map((await (await FBP).getPayments(from - 3600e3, to + 3600e3).catch(() => [])).map(x => [x.payId, x]));
+      pays.forEach(p => { const x = pm.get(p.no); if (x) { p.method = x.method; p.received = x.received || 0; } });
     } catch (er) { $('#hList').innerHTML = '<p class="note" style="color:var(--alert)">読み込めませんでした。通信状況を確認してください。</p>'; return; }
   } else if (DEMO) {
     const by = new Map(); store.get('mo_demo_orders', []).filter(x => x.paid && !x.call && x.paid >= from && x.paid < to)
@@ -612,8 +727,15 @@ async function loadHist(){
     pays = [...by].map(([k, ls]) => ({ no:k.split('|')[1], table:k.split('|')[0], lines:ls, at:Number(k.split('|')[1]) }));
   } else { $('#hList').innerHTML = '<p class="note" style="color:var(--mute)">会計履歴はFirebase版でのみ使えます。</p>'; return; }
   pays.sort((a, b) => b.at - a.at); S.hist = pays;
+  /* 支払方法ごとの合計(レジ締めの確認用) */
+  const sumOf = list => list.reduce((a, p) => a + incl(p.lines.reduce((x, l) => x + l.price * l.qty, 0)), 0);
+  const cash = pays.filter(p => p.method === 'cash'), card = pays.filter(p => p.method === 'card'), unk = pays.filter(p => !p.method);
+  $('#hSum').innerHTML = pays.length ? `<div><span>合計</span><b>${yen(sumOf(pays))}</b><small>${pays.length}組</small></div>
+    <div><span>現金</span><b>${yen(sumOf(cash))}</b><small>${cash.length}組</small></div>
+    <div><span>クレジット</span><b>${yen(sumOf(card))}</b><small>${card.length}組</small></div>
+    ${unk.length ? `<div><span>支払方法なし</span><b>${yen(sumOf(unk))}</b><small>${unk.length}組</small></div>` : ''}` : '';
   $('#hList').innerHTML = pays.length ? pays.map((p, i) => `<div class="hrow"><span class="hm">${hms(p.at)}</span>
-      <span class="tb"><b>卓 ${esc(p.table)}</b>${p.lines.reduce((a, l) => a + l.qty, 0)}品</span>
+      <span class="tb"><b>卓 ${esc(p.table)}</b>${p.lines.reduce((a, l) => a + l.qty, 0)}品${p.method ? `<em class="pm ${p.method}">${PAY_LABEL[p.method] || p.method}</em>` : ''}</span>
       <span class="am">${yen(incl(p.lines.reduce((a, l) => a + l.price * l.qty, 0)))}</span>
       <button data-hr="${i}" data-k="receipt">レシート</button><button data-hr="${i}" data-k="ryoshu">領収書</button></div>`).join('')
     : '<p class="note" style="color:var(--mute)">この日の会計はまだありません。</p>';
@@ -623,7 +745,7 @@ $('#hDate').addEventListener('change', loadHist);
 $('#histSheet').addEventListener('click', e => {
   if (e.target.closest('[data-hclose]')) { $('#histSheet').hidden = true; document.body.style.overflow = ''; return; }
   const b = e.target.closest('[data-hr]'); if (!b) return;
-  const p = S.hist[+b.dataset.hr]; openReceipt({ table:p.table, lines:p.lines, at:p.at, no:p.no }, b.dataset.k);
+  const p = S.hist[+b.dataset.hr]; openReceipt({ table:p.table, lines:p.lines, at:p.at, no:p.no, method:p.method, received:p.received }, b.dataset.k);
 });
 
 /* ===== ログイン ===== */
