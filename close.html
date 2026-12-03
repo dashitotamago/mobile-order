@@ -125,7 +125,9 @@ const DNAME = { 10000:'1万円札', 5000:'5千円札', 1000:'千円札', 500:'50
 const keepOf = (d, c5000) => d === 5000 ? 10 : d === 1000 ? (c5000 <= 2 ? 35 : 25) : d === 500 ? 20 : (d === 100 || d === 50) ? Infinity : 0;
 const RESET_CHECKS = ['入金をして通帳に丸を打ち、写真を撮影した', '丸を打った入金額とリセットする金額が一致している', 'リセットする前の画面を撮影した', '2枚の写真と入金完了の報告をグループLINEに送った'];
 const DIFF_CHECKS = ['全てのお金を再チェックした', '100円棒銀の本数を確認した', '金庫の中のお金を確認した', 'レジは全て会計済みになっている', '売上は全て反映されている'];
-const OVER_MIN = 20;
+/* 提供時間の目標(分)。分析画面の設定と同じ(最初はフード10分・ドリンク5分) */
+const ST = { food:10, drink:5 };
+const isDrink = m => /ドリンク|drink/i.test((m && m.group) || '');
 
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const bizToday = () => ymd(new Date(Date.now() - DAY0 * 3600e3));
@@ -227,7 +229,10 @@ function calc(){
   const prod = {}; items.forEach(l => { prod[l.name] = (prod[l.name] || 0) + l.qty; });
   const rows = Object.keys(prod).sort((a, b) => prod[b] - prod[a]).map(k => ({ name:k, qty:prod[k] }));
   let servSum = 0, servCnt = 0, over = 0;
-  items.forEach(l => { if (l.servedAt && l.at) { const m = (l.servedAt - l.at) / 60000; if (m >= 0 && m < 600) { servSum += m * l.qty; servCnt += l.qty; if (m >= OVER_MIN) over += l.qty; } } });
+  /* 提供時間:「提供時間の計測から外す」商品は除く。ドリンクとフードで目標を分ける */
+  const minfo = new Map(C.menu.map(m => [String(m.id), m]));
+  items.forEach(l => { const mm = minfo.get(String(l.id)); if (mm && mm.noTime) return;
+    if (l.servedAt && l.at) { const m = (l.servedAt - l.at) / 60000; if (m >= 0 && m < 600) { servSum += m * l.qty; servCnt += l.qty; if (m > (isDrink(mm) ? ST.drink : ST.food)) over += l.qty; } } });
   /* 紙幣・硬貨 → 銀行入金 / レジ残り金 */
   const bankD = {}, restD = {}; let bank = 0, rest = 0;
   DENOMS.forEach(d => { const c = n0(f['c' + d]), keep = Math.min(c, keepOf(d, n0(f.c5000))); if (keep) { restD[d] = keep; rest += keep * d; } if (c - keep) { bankD[d] = c - keep; bank += (c - keep) * d; } });
@@ -274,7 +279,7 @@ function reportText(r){
   L.push('', `売上(税抜) ${n2(r.subtotal)}`, `人件費 ${n2(r.labor)}`, `労働時間 ${r2(r.hours)}時間`);
   if (r.staff.length) { L.push('【出勤者】'); r.staff.forEach(x => L.push(`${x.name}:${r2(x.hours)}時間`)); }
   L.push(`人件費率 ${r.laborRate.toFixed(1)}%`);
-  L.push(`20分オーバー ${r.over}件`, `累計呼び込み回数(77db以上) ${f.callOut || 0}回`, '欠品商品');
+  L.push(`提供時間オーバー ${r.over}件(フード${ST.food}分・ドリンク${ST.drink}分)`, '欠品商品');
   if (soldText().trim()) L.push(soldText().trim());
   if (f.note && f.note.trim()) L.push('', f.note.trim());
   return L.join('\n');
@@ -370,8 +375,7 @@ function render(){
       <div class="sub" style="margin-bottom:4px">出勤者と労働時間(${esc(partName(C.part))}の時間帯に入っている確定シフトから自動入力。実際に合わせて直してください)</div>
       <div id="s-staff">${sStaff()}</div><div id="s-labor" style="margin-top:8px">${sLabor(r)}</div></div>
     <div class="card"><h2>報告項目</h2>
-      <div class="row"><span class="lab">20分オーバー(件)<br><span class="sub">注文から提供済までの時間から自動</span></span><b class="big" style="font-size:20px" id="s-over">${r.over}件</b></div>
-      <div class="row dash"><span class="lab">累計呼び込み回数(77db以上)</span><span style="width:35%"><input class="in" type="number" inputmode="numeric" placeholder="0" value="${esc(f.callOut || '')}" data-set="callOut"></span></div>
+      <div class="row"><span class="lab">提供時間オーバー(件)<br><span class="sub">注文から提供済までが、フード${ST.food}分・ドリンク${ST.drink}分を超えた品数(計測から外した商品は除く)</span></span><b class="big" style="font-size:20px" id="s-over">${r.over}件</b></div>
       <div class="row dash"><span class="lab">欠品商品<br><span class="sub">売切設定から自動</span></span><b style="font-size:16px;text-align:right;white-space:pre-wrap">${esc(soldText() || 'なし')}</b></div>
       <div class="sub" style="margin-top:8px">特記事項</div><textarea class="in l" style="height:60px;margin-top:4px" placeholder="メモ" data-set="note">${esc(f.note || '')}</textarea></div>
     <div id="s-miss">${sMiss(r)}</div>
@@ -495,7 +499,8 @@ FBP.then(fb => {
     if (!u || started) return;
     started = true;
     fb.watchMenu(list => { C.menu = list; if (C.loaded) refresh(); });
-    fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) C.parts = st.dayparts; if (Number(st.closeWage) > 0) C.wage = Number(st.closeWage); }).catch(() => {})
+    fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) C.parts = st.dayparts; if (Number(st.closeWage) > 0) C.wage = Number(st.closeWage);
+      if (st.serveTarget) { ST.food = Number(st.serveTarget.food) || ST.food; ST.drink = Number(st.serveTarget.drink) || ST.drink; } }).catch(() => {})
       .finally(() => { C.part = partNow(); loadAll().catch(loadErr); });
   });
 }).catch(loadErr);
