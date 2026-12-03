@@ -267,6 +267,7 @@ function itemHtml(it, ci, ii, n){
         <label class="ck"><input type="checkbox" data-f="rec"${it.rec ? ' checked' : ''}>おすすめ</label>
         <label class="ck"><input type="checkbox" data-f="sold"${it.sold ? ' checked' : ''}>売り切れ</label>
         <label class="ck"><input type="checkbox" data-f="hidden"${it.hidden ? ' checked' : ''}>非表示</label>
+        <label class="ck" title="レジ締め・分析画面の提供時間(平均・目標オーバー)に入れません"><input type="checkbox" data-f="noTime"${it.noTime ? ' checked' : ''}>提供時間の計測から外す</label>
         ${MODE === 'fb' && S.parts.length > 1 ? `<span class="pts" title="どちらも選ばないと、どの営業でも出ます">出す営業${S.parts.map((p, pi) => `<label class="ck"><input type="checkbox" data-part="${pi}"${(it.parts || []).includes(pi) ? ' checked' : ''}>${esc(p.name)}</label>`).join('')}${(it.parts || []).length ? '' : '<small>(すべて)</small>'}</span>` : ''}
         ${(it.opts || []).some(g => g.name) ? `<span class="optn">選択肢 ${it.opts.filter(g => g.name).map(g => esc(g.name)).join('・')}</span>` : ''}
       </div>
@@ -454,7 +455,7 @@ $('#save').addEventListener('click', async () => {
     if (bad) return snack(`「${bad.name}」の選択肢に、項目名か選べるものが空のものがあります。入れるか削除してください。`);
   }
   const items = S.cats.flatMap(c => c.items.map(it => ({ id:it.id, group:c.group.trim(), cat:c.name.trim(), name:it.name.trim(), price:Number(it.price) || 0, cost:it.cost === '' || it.cost == null ? null : Number(it.cost),
-    desc:it.desc, img:it.img, badge:it.badge.trim(), rec:it.rec, sold:it.sold, hidden:it.hidden,
+    desc:it.desc, img:it.img, badge:it.badge.trim(), rec:it.rec, sold:it.sold, hidden:it.hidden, noTime:!!it.noTime,
     parts:(it.parts || []).filter(pi => pi < S.parts.length),
     opts:(it.opts || []).map(g => ({ name:g.name.trim(), choices:g.choices, required:g.required !== false, multi:!!g.multi })) })));
   S.saving = true; setDirty();
@@ -487,7 +488,7 @@ function fill(menu){
       const key = (m.group || '') + '\u0001' + (m.cat || '');
       if (!map.has(key)) map.set(key, { name:m.cat || '', group:m.group || '', items:[] });
       map.get(key).items.push({ k:uid(), id:String(m.id), name:m.name || '', price:m.price ?? '', cost:m.cost ?? '', desc:m.desc || '', img:m.img || '', badge:m.badge || '',
-        rec:!!m.rec, sold:!!m.sold, hidden:!!m.hidden, open:open.has(String(m.id)),
+        rec:!!m.rec, sold:!!m.sold, hidden:!!m.hidden, noTime:!!m.noTime, open:open.has(String(m.id)),
         parts:Array.isArray(m.parts) ? m.parts.filter(x => typeof x === 'number') : [],
         opts:Array.isArray(m.opts) ? m.opts.map(g => ({ name:g.name || '', choices:Array.isArray(g.choices) ? g.choices : [], required:g.required !== false, multi:!!g.multi })) : [] });
     });
