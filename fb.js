@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1130c';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1203a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -111,9 +111,12 @@ function live(ref, map, cb, onErr) {
 }
 
 /* ---------- メニュー ---------- */
+/* 今の営業(昼・夜など)。メニューの list に mode(番号)と shop(その営業の店名)を付けて渡す */
 function watchMenu(cb, onErr) {
-  return live(MENU, s => s.exists() ? (s.data().list || []) : [], cb, onErr);
+  return live(MENU, s => { const d = s.exists() ? s.data() : {}, list = (d.list || []).slice(); list.mode = typeof d.mode === 'number' ? d.mode : null; list.shop = d.shop || ''; return list; }, cb, onErr);
 }
+/* 商品が今の営業で出るか(出す営業を選んでいない商品は、どの営業でも出る) */
+const inMode = (m, mode) => mode == null || !Array.isArray(m.parts) || !m.parts.length || m.parts.includes(mode);
 async function getMenu() {
   const s = await F.getDoc(MENU);
   return s.exists() ? (s.data().list || []) : [];
@@ -121,14 +124,24 @@ async function getMenu() {
 /* 営業日(この時刻より前は前日扱い)。売切は営業日が変わると自動で解除する */
 const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR ?? 4) || 0, 0), 12);
 const bizDay = () => { const d = new Date(Date.now() - DAY0 * 3600e3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const pmap = list => { const p = {}; list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden }; }); return p; };
+const pmap = (list, mode) => { const p = {}; list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden && inMode(m, mode) }; }); return p; };
 const withDay = (m, sold, day) => { const x = { ...m, sold }; if (sold) x.soldDay = day; else delete x.soldDay; return x; };
 /* 1品の売り切れを切り替える(ホール画面から)。同時に他の端末が保存しても消えないよう、最新のメニューを読んでから書く */
 async function setSold(id, sold) {
   await timeout(F.runTransaction(db, async tx => {
     const s = await tx.get(MENU); if (!s.exists()) throw new Error('メニューがありません');
     const list = (s.data().list || []).map(m => m.id === id ? withDay(m, sold, bizDay()) : m);
-    tx.set(MENU, { ...s.data(), list, p: pmap(list), updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
+    tx.set(MENU, { ...s.data(), list, p: pmap(list, s.data().mode), updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
+  }));
+  return { ok: true };
+}
+/* 営業(昼・夜など)を切り替える(会計画面から)。お客様の注文画面のメニューと店名がすぐ切り替わり、
+   ほかの営業の商品は注文できなくなる(スタッフの入力はできる) */
+async function setMode(mode, shop) {
+  await timeout(F.runTransaction(db, async tx => {
+    const s = await tx.get(MENU); if (!s.exists()) throw new Error('メニューがありません');
+    const list = s.data().list || [];
+    tx.set(MENU, { ...s.data(), mode, shop: shop || '', p: pmap(list, mode), updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
   }));
   return { ok: true };
 }
@@ -146,7 +159,7 @@ async function clearOldSold() {
       if (!m.soldDay) return withDay(m, true, today);   /* 日付のない古い売切は、今日の売切として扱う(明日解除) */
       cleared++; return withDay(m, false);
     });
-    tx.set(MENU, { ...s.data(), list, p: pmap(list), updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
+    tx.set(MENU, { ...s.data(), list, p: pmap(list, s.data().mode), updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
   }));
   return { ok: true, cleared };
 }
@@ -155,10 +168,11 @@ async function saveMenu(list) {
   /* 売切の日付を引き継ぐ(メニュー管理で新しく売切にした商品は今日の日付) */
   const days = new Map(old.exists() ? (old.data().list || []).filter(m => m.sold && m.soldDay).map(m => [String(m.id), m.soldDay]) : []);
   list = list.map(m => withDay(m, !!m.sold, days.get(String(m.id)) || bizDay()));
-  const p = pmap(list);
+  const od = old.exists() ? old.data() : {}, mode = typeof od.mode === 'number' ? od.mode : null;
+  const p = pmap(list, mode);
   const b = F.writeBatch(db);
   if (old.exists()) b.set(MENU_PREV, { ...old.data(), savedAt: F.serverTimestamp() });   /* 直前の内容を控えておく */
-  b.set(MENU, { list, p, updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
+  b.set(MENU, { list, p, mode, shop: od.shop || '', updatedAt: F.serverTimestamp(), updatedBy: staffEmail() });
   await timeout(b.commit());
   return { ok: true, count: list.length };
 }
@@ -332,7 +346,7 @@ function watchOnline(cb) {
   addEventListener('online', f); addEventListener('offline', f); f();
 }
 
-export { VER, clearOldSold, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
+export { VER, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
   watchTable, watchTables, addTable, deleteTable, renameTable, openTable, closeTable, newSession, watchKitchen, watchHall, setCooked,
   staffOrder, getSettings, saveSettings, setSold,
   signInLine, myUid, isLineUser, getCustomer, createCustomer, updateProfile, recordOrder, watchCustomers, customerLines,
