@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>レジ締め</title>
+<script src="config.js"></script>
+<script src="shift-core.js"></script>
+<script>
+(() => {
+  const head = document.head, add = (rel, href) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (rel === 'preconnect') l.crossOrigin = ''; head.appendChild(l); };
+  add('modulepreload', 'fb.js?v=1203c');
+  ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
+})();
+</script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#F4F2EC;color:#1f1d1a;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.in-wrap{max-width:720px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 16px 80px}
+.back{display:inline-block;color:#8B6F4E;font-weight:700;font-size:15px;padding:6px 0;text-decoration:none}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px}
+.hd small{letter-spacing:.14em;color:#8B6F4E;font-weight:700;font-size:13px}
+.badge{position:relative;background:#1f1d1a;color:#fff;border-radius:6px;padding:7px 14px;font-weight:700;font-size:15px}
+.badge input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+h1{margin:8px 0 10px;font-size:32px;font-weight:900;border-bottom:3px solid #1f1d1a;padding-bottom:12px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1 span{font-size:18px;color:#8B6F4E}
+.parts{display:flex;gap:8px;margin:4px 0 12px}
+.parts button{flex:1;min-height:52px;border-radius:12px;border:2px solid #CFC7B2;background:#fff;font-size:17px;font-weight:900;color:#86694A}
+.parts button[aria-pressed=true]{background:#1f1d1a;border-color:#1f1d1a;color:#fff}
+.parts button small{display:block;font-size:11.5px;font-weight:700;opacity:.75}
+.card{background:#FDFCF8;border:1px solid #DDD6C4;border-radius:14px;padding:16px;margin-bottom:12px}
+.card h2{margin:0 0 10px;font-size:18px;font-weight:800;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card h2 span{font-size:12px;font-weight:700;color:#8B6F4E;text-align:right}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0}
+.row.sep{border-top:2px solid #1f1d1a;margin-top:6px;padding-top:12px}
+.row.dash{border-top:1px dashed #DDD6C4}
+.big{font-size:24px;font-weight:900}
+.lab{color:#555;font-size:15px}
+.in{border:1px solid #CFC7B2;border-radius:8px;padding:12px;font-size:18px;text-align:right;background:#fff;width:100%}
+.in.l{text-align:left}
+.cnt{display:flex;align-items:center;gap:8px;margin:8px 0}
+.cnt .nm{width:92px;font-size:15px;color:#444}
+.cnt .in{flex:1}
+.cnt .u{width:22px;color:#777;font-size:14px}
+.sub{font-size:12.5px;color:#8a8579;line-height:1.6}
+.box{border:1px solid #DDD6C4;border-radius:12px;padding:12px 14px;margin:10px 0;background:#fff}
+.box .t{display:flex;justify-content:space-between;font-weight:800;font-size:16px;border-bottom:1px solid #DDD6C4;padding-bottom:6px;margin-bottom:6px}
+.chk{display:flex;align-items:center;gap:12px;padding:12px 4px;border-top:1px dashed #DDD6C4;font-size:16px;cursor:pointer;user-select:none}
+.chk i{width:26px;height:26px;border:2px solid #9a948a;border-radius:7px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:900;color:#fff}
+.chk.on i{background:#2F6F4E;border-color:#2F6F4E}
+.warn{color:#B5541E;font-weight:700;font-size:14px;line-height:1.6;margin:8px 0}
+.ok{color:#2F6F4E}.ng{color:#B5541E}
+.btn1{display:block;width:100%;border:none;border-radius:12px;padding:15px;font-size:16px;font-weight:800;background:#86694A;color:#fff;margin-top:8px}
+.btn1:disabled{opacity:.4}
+.btn2{display:block;width:100%;border:1px solid #B5541E;border-radius:12px;padding:14px;font-size:15px;font-weight:800;background:#fff;color:#B5541E;margin-top:8px}
+.btn3{display:block;width:100%;border:1.5px dashed #CFC7B2;border-radius:12px;padding:13px;font-size:15px;font-weight:700;background:#fff;color:#86694A;margin-top:8px}
+.btn4{display:block;border:1px solid #86694A;border-radius:12px;padding:13px;font-size:15px;font-weight:800;background:#fff;color:#86694A;width:100%}
+.prow{display:flex;gap:8px;align-items:center;margin:8px 0}
+.prow .in{width:auto}
+.x{border:none;background:none;color:#B5541E;font-size:20px;font-weight:800;padding:6px}
+select.in{text-align:left}
+.text{white-space:pre-wrap;font-size:14px;line-height:1.7;user-select:text;-webkit-user-select:text}
+.modal{position:fixed;inset:0;z-index:40;background:#0007;display:grid;place-items:center;padding:16px}
+.modal[hidden]{display:none}
+.modal>div{background:#FDFCF8;border-radius:14px;padding:18px;width:min(520px,100%);max-height:90vh;overflow:auto;display:grid;gap:10px}
+.modal h3{font-size:18px;font-weight:900}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2 label{display:grid;gap:4px;font-size:13px;font-weight:700;color:#8B6F4E}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns button{flex:1;min-height:46px;border-radius:10px;border:1px solid #86694A;background:#fff;color:#86694A;font-weight:800}
+.btns button.pri{background:#86694A;color:#fff}
+textarea.in{text-align:left;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,200%);background:#1f1d1a;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;font-size:14px;z-index:50;transition:transform .25s;max-width:92vw}
+.toast.on{transform:translate(-50%,0)}
+.gate{position:fixed;inset:0;z-index:60;display:grid;place-content:center;gap:12px;padding:24px;background:#F4F2EC}
+.gate[hidden]{display:none}
+.gate h2{font-size:22px;font-weight:900}
+.gate p{font-size:14px;color:#8a8579;max-width:24em}
+.gate input{width:min(320px,80vw);border:1px solid #CFC7B2;border-radius:8px;padding:12px;font-size:16px;background:#fff}
+.gate .err{color:#B5541E;font-weight:700}
+.gate button{min-height:48px;border:none;border-radius:10px;background:#86694A;color:#fff;font-weight:800;font-size:16px}
+</style>
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <h2>レジ締め</h2>
+  <p>スタッフ用アカウントでログインしてください。この端末では次回から入力不要になります。</p>
+  <input type="email" id="em" autocomplete="username" placeholder="スタッフ用メールアドレス" aria-label="メールアドレス">
+  <input type="password" id="pw" autocomplete="current-password" placeholder="パスワード" aria-label="パスワード">
+  <p class="err" id="gateErr" hidden></p>
+  <button id="gateGo">ログイン</button>
+</div>
+
+<div class="in-wrap" id="app"><p class="sub" style="padding:30px 0">読み込み中…</p></div>
+<div class="modal" id="modal" hidden><div id="modalBody"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* =====================================================================
+   レジ締め(売上報告)。ランチ・ディナーなど営業ごとに1日2回締められる。
+   ・売上:会計画面で「会計済」にしたお会計を、前回の締めから今までの分だけ自動集計(現金/クレジット)
+   ・レジ残り金・棒銀は前回の締め(同じ日のランチ締め、なければ前の日の最後の締め)から引き継ぐ
+   ・人件費:シフトアプリの確定シフトから、その営業の時間帯に入っている人と時間を自動入力(直せる)
+   ===================================================================== */
+const CFG = Object.assign({ FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', DAY_START_HOUR:4 }, window.MO_CONFIG || {});
+const FBP = import('./fb.js?v=1203c');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const yen = n => '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP');
+const n0 = v => Math.max(0, Math.floor(Number(v) || 0));
+const n2 = v => Math.round(Number(v) || 0).toLocaleString('ja-JP');
+const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+const pad = n => String(n).padStart(2, '0');
+const TAX_PM = Math.round((Number(CFG.TAX_RATE) || 0) * 1000);
+const TAX_RND = { floor:Math.floor, ceil:Math.ceil, round:Math.round }[CFG.TAX_ROUND] || Math.floor;
+const incl = n => Number(n || 0) + TAX_RND(Number(n || 0) * TAX_PM / 1000);
+const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR ?? 4) || 0, 0), 12);
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const DENOMS = [10000, 5000, 1000, 500, 100, 50, 10, 5, 1];
+const DNAME = { 10000:'1万円札', 5000:'5千円札', 1000:'千円札', 500:'500円玉', 100:'100円玉', 50:'50円玉', 10:'10円玉', 5:'5円玉', 1:'1円玉' };
+/* レジに残す枚数:5千円札10枚、千円札25枚(5千円札が2枚以下なら35枚)、500円玉20枚、100円玉・50円玉は全部。それ以外は銀行入金(売上封筒金) */
+const keepOf = (d, c5000) => d === 5000 ? 10 : d === 1000 ? (c5000 <= 2 ? 35 : 25) : d === 500 ? 20 : (d === 100 || d === 50) ? Infinity : 0;
+const RESET_CHECKS = ['入金をして通帳に丸を打ち、写真を撮影した', '丸を打った入金額とリセットする金額が一致している', 'リセットする前の画面を撮影した', '2枚の写真と入金完了の報告をグループLINEに送った'];
+const DIFF_CHECKS = ['全てのお金を再チェックした', '100円棒銀の本数を確認した', '金庫の中のお金を確認した', 'レジは全て会計済みになっている', '売上は全て反映されている'];
+const OVER_MIN = 20;
+
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const bizToday = () => ymd(new Date(Date.now() - DAY0 * 3600e3));
+const dayStart = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, DAY0).getTime(); };
+const shiftDay = (day, k) => { const [y, m, d] = day.split('-').map(Number); return ymd(new Date(y, m - 1, d + k)); };
+const dinfo = day => { const x = new Date(day + 'T00:00:00'); return { m:x.getMonth() + 1, d:x.getDate(), w:WD[x.getDay()], dow:x.getDay() }; };
+const toMin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+
+/* ===== 状態 ===== */
+const C = { fb:null, parts:[{ name:'昼', start:'10:00' }, { name:'夜', start:'16:00' }], menu:[], day:bizToday(), part:0, f:{}, saved:null, prev:null, sameDayPrev:null,
+  pays:[], lines:[], cum:{ before:0, det:{}, resetDay:null }, resets:[], shiftOk:false, wage:1200, staffDir:[], loaded:false, saving:false };
+const closeId = (day, part) => `${day}_${part}`;
+const partName = i => (C.parts[i] || {}).name || `営業${i + 1}`;
+/* 営業の時間帯(分。営業日の始まりからの通し時刻) */
+function partWindow(i){
+  const st = C.parts.map(p => toMin(p.start)).map(m => m < DAY0 * 60 ? m + 1440 : m);
+  const order = st.map((m, j) => ({ m, j })).sort((a, b) => a.m - b.m), k = order.findIndex(o => o.j === i);
+  const from = order[k].m, to = k + 1 < order.length ? order[k + 1].m : DAY0 * 60 + 1440;
+  return { from, to };
+}
+function partNow(){
+  const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), mm = m < DAY0 * 60 ? m + 1440 : m;
+  let hit = 0; C.parts.forEach((p, i) => { const w = partWindow(i); if (mm >= w.from && mm < w.to) hit = i; });
+  return hit;
+}
+
+/* ===== 読み込み ===== */
+async function loadAll(){
+  C.loaded = false; render();
+  const fb = C.fb, day = C.day, id = closeId(day, C.part);
+  /* 直近10日の締め(前回のレジ残り金・棒銀の引き継ぎ) */
+  const closes = await fb.getCloses(shiftDay(day, -10), shiftDay(day, 1));
+  const me = closes.find(x => x.id === id) || null;
+  C.saved = me; C.f = me ? JSON.parse(JSON.stringify(me.form || {})) : {};
+  const key = x => x.day + '_' + String(x.part).padStart(2, '0'), myKey = day + '_' + String(C.part).padStart(2, '0');
+  const before = closes.filter(x => key(x) < myKey).sort((a, b) => key(a) < key(b) ? 1 : -1);
+  C.prev = before[0] || null;
+  C.sameDayPrev = C.prev && C.prev.day === day ? C.prev : null;
+  /* この締めの期間:同じ日の前の締め(ランチ締め)の後から、保存した時刻(未保存なら今)まで */
+  const ds = dayStart(day), de = ds + 864e5;
+  C.from = C.sameDayPrev ? (C.sameDayPrev.savedAt || ds) : ds;
+  C.to = me && me.savedAt ? me.savedAt : Math.min(Date.now(), de);
+  /* 前の日の締めの後に入った現金(翌日のレジ残り金に加算) */
+  C.postCash = 0;
+  /* 会計データ(注文明細と支払方法) */
+  const [lines, pays] = await Promise.all([fb.getLines(ds - 864e5, de), fb.getPayments(ds - 3600e3, de + 3600e3)]);
+  C.allLines = lines; C.allPays = new Map(pays.map(p => [p.payId, p]));
+  if (C.prev && !C.sameDayPrev && C.prev.savedAt) {
+    const pds = dayStart(C.prev.day), pde = pds + 864e5;
+    const pl = C.prev.day === shiftDay(day, -1) ? lines : await fb.getLines(pds - 864e5, pde);
+    const pp = C.prev.day === shiftDay(day, -1) ? C.allPays : new Map((await fb.getPayments(pds - 3600e3, pde + 3600e3)).map(p => [p.payId, p]));
+    C.postCash = groupPays(pl, pp, C.prev.savedAt, pde).filter(p => p.method === 'cash').reduce((a, p) => a + p.amount, 0);
+  }
+  /* 累計銀行入金:最後のリセットの後に保存した締めの銀行入金の合計 */
+  C.resets = await fb.getCumResets();
+  const lastReset = C.resets.filter(r => !(me && r.closeId === id)).slice(-1)[0] || null;
+  C.myReset = me ? C.resets.find(r => r.closeId === id) || null : null;
+  const since = lastReset ? (lastReset.day || shiftDay(day, -60)) : shiftDay(day, -60);
+  const cumCloses = (await fb.getCloses(since, shiftDay(day, 1))).filter(x => x.id !== id && key(x) < myKey && (!lastReset || (x.savedAt || 0) > (lastReset.at || 0)));
+  C.cum = { before:cumCloses.reduce((a, x) => a + (x.bank || 0), 0), det:{} };
+  cumCloses.forEach(x => DENOMS.forEach(d => { const v = (x.bankD || {})[d]; if (v) C.cum.det[d] = (C.cum.det[d] || 0) + v; }));
+  if (C.myReset) C.f.deposited = true;
+  /* シフト(出勤者・労働時間・平均時給) */
+  C.shiftOk = false;
+  try {
+    if (window.ShiftCore && CFG.SHIFT_API_URL) {
+      await ShiftCore.load(day);
+      C.shiftOk = true; C.staffDir = ShiftCore.state.staffDirectory || [];
+      if (!Array.isArray(C.f.staffHours)) { const w = partWindow(C.part); C.f.staffHours = ShiftCore.periodHoursBreakdown(w.from, w.to).map(x => ({ name:x.name, hours:x.hours })); }
+    }
+  } catch (e) { C.shiftOk = false; }
+  if (!Array.isArray(C.f.staffHours)) C.f.staffHours = [];
+  if (C.f.wage == null || C.f.wage === '') C.f.wage = C.wage || '';   /* 平均時給は、前回保存した値を使う */
+  C.loaded = true; render();
+}
+/* 期間内に会計済になったお会計を、会計ごとにまとめる */
+function groupPays(lines, pays, from, to){
+  const by = new Map();
+  lines.filter(l => l.paid && l.payId && (l.paidAt || 0) >= from && (l.paidAt || 0) < to).forEach(l => { if (!by.has(l.payId)) by.set(l.payId, []); by.get(l.payId).push(l); });
+  return [...by].map(([payId, ls]) => {
+    const sub = ls.reduce((a, l) => a + l.price * l.qty, 0), p = pays.get(payId);
+    return { payId, lines:ls, subtotal:sub, amount:p && p.amount != null ? p.amount : incl(sub), method:p ? p.method : '' };
+  });
+}
+
+/* ===== 計算 ===== */
+function calc(){
+  const f = C.f, live = !C.saved || !C.saved.savedAt;
+  const to = live ? Math.min(Date.now(), dayStart(C.day) + 864e5) : C.to;
+  const pays = groupPays(C.allLines || [], C.allPays || new Map(), C.from, to);
+  const by = { cash:0, card:0, unknown:0 };
+  pays.forEach(p => { by[p.method === 'cash' ? 'cash' : p.method === 'card' ? 'card' : 'unknown'] += p.amount; });
+  const sales = by.cash + by.card + by.unknown, subtotal = pays.reduce((a, p) => a + p.subtotal, 0);
+  const costOf = new Map(C.menu.map(m => [String(m.id), Number(m.cost) || 0]));
+  const items = pays.flatMap(p => p.lines).filter(l => !l.seat);
+  const cost = items.reduce((a, l) => a + (costOf.get(String(l.id)) || 0) * l.qty, 0);
+  const noCost = [...new Set(items.filter(l => !costOf.get(String(l.id))).map(l => l.name))];
+  const profit = subtotal - cost;
+  const prod = {}; items.forEach(l => { prod[l.name] = (prod[l.name] || 0) + l.qty; });
+  const rows = Object.keys(prod).sort((a, b) => prod[b] - prod[a]).map(k => ({ name:k, qty:prod[k] }));
+  let servSum = 0, servCnt = 0, over = 0;
+  items.forEach(l => { if (l.servedAt && l.at) { const m = (l.servedAt - l.at) / 60000; if (m >= 0 && m < 600) { servSum += m * l.qty; servCnt += l.qty; if (m >= OVER_MIN) over += l.qty; } } });
+  /* 紙幣・硬貨 → 銀行入金 / レジ残り金 */
+  const bankD = {}, restD = {}; let bank = 0, rest = 0;
+  DENOMS.forEach(d => { const c = n0(f['c' + d]), keep = Math.min(c, keepOf(d, n0(f.c5000))); if (keep) { restD[d] = keep; rest += keep * d; } if (c - keep) { bankD[d] = c - keep; bank += (c - keep) * d; } });
+  const prevRest = C.prev ? (C.prev.rest || 0) + C.postCash : n0(f.prevRestManual);
+  const prevBar = C.prev && C.prev.bar != null ? Number(C.prev.bar) : null;
+  const barEntered = f.bar !== undefined && f.bar !== '';
+  const barUsed = barEntered && prevBar != null ? Math.max(0, prevBar - n0(f.bar)) : 0, barAdd = barUsed * 5000;
+  const left = by.cash + prevRest + barAdd, right = bank + rest, diff = right - left;
+  const cumBefore = C.cum.before, cumIncl = cumBefore + bank, cumDet = {};
+  DENOMS.forEach(d => { const v = (C.cum.det[d] || 0) + (bankD[d] || 0); if (v) cumDet[d] = v; });
+  const staff = (f.staffHours || []).filter(x => x.name && Number(x.hours) > 0).map(x => ({ name:x.name, hours:Number(x.hours) }));
+  const hours = staff.reduce((a, x) => a + x.hours, 0), wage = Number(f.wage) || 0, labor = Math.round(hours * wage);
+  return { pays, by, sales, subtotal, cost, noCost, profit, rows, avgServe:servCnt ? servSum / servCnt : null, over, bankD, restD, bank, rest, prevRest, prevBar, barEntered, barUsed, barAdd, bar:n0(f.bar),
+    left, right, diff, cumBefore, cumIncl, cumDet, staff, hours, wage, labor, laborRate:subtotal > 0 ? labor / subtotal * 100 : 0, to };
+}
+const detLines = m => { const k = DENOMS.filter(d => m[d]); return k.length ? k.map(d => `${DNAME[d]} ${m[d]}枚`).join('、') : 'なし'; };
+const isDepositDay = () => { const w = dinfo(C.day).dow; return w === 1 || w === 5; };
+const soldText = () => C.day === bizToday() ? C.menu.filter(m => m.sold && !m.hidden).map(m => m.name).join('\n') : (C.f.soldout || '');
+function missing(r){
+  const m = [], f = C.f;
+  if (!(r.profit > 0)) m.push('粗利総額');
+  if (!r.barEntered) m.push('100円棒銀の残り本数');
+  if (!r.rows.length) m.push('商品点数(会計が1件以上)');
+  if (!f.bag0 || !f.bag1) m.push('袋の確認');
+  if (r.diff !== 0 && !DIFF_CHECKS.every((_, i) => f['dc' + i])) m.push('差異が出たときの確認項目');
+  return m;
+}
+
+/* ===== LINE報告文 ===== */
+function reportText(r){
+  const di = dinfo(C.day), f = C.f, L = [];
+  L.push(`${di.m}/${di.d}(${di.w}) ${partName(C.part)} 売上報告`, `担当:${f.staff || ''}`, '');
+  L.push(`総売上 ${yen(r.sales)}`, `現金 ${yen(r.by.cash)}`, `クレジット ${yen(r.by.card)}`);
+  if (r.by.unknown) L.push(`支払方法なし ${yen(r.by.unknown)}`);
+  L.push(`粗利総額 ${yen(r.profit)}`, `会計数 ${r.pays.length}件`, '');
+  L.push(`${C.sameDayPrev ? '前回' : '昨日'}レジ残り金 ${yen(r.prevRest)}`, '');
+  L.push(`本日銀行入金 ${yen(r.bank)}`); DENOMS.filter(d => r.bankD[d]).forEach(d => L.push(`${DNAME[d]} ${r.bankD[d]}枚`));
+  L.push('', `本日レジ残り金合計 ${yen(r.rest)}`); DENOMS.filter(d => r.restD[d]).forEach(d => L.push(`${DNAME[d]} ${r.restD[d]}枚`));
+  L.push('', `100円棒銀 残り本数 ${r.bar}本`); if (r.barUsed > 0) L.push(`棒銀使用本数 ${r.barUsed}本`);
+  L.push('', `レジ金差異 ${yen(r.diff)}`, '');
+  L.push(`累計銀行入金 ${yen(r.cumIncl)}`); DENOMS.filter(d => r.cumDet[d]).forEach(d => L.push(`${DNAME[d]} ${r.cumDet[d]}枚`));
+  L.push('', '商品点数'); r.rows.forEach(x => L.push(`${x.name} ${x.qty}個`));
+  if (r.avgServe != null) L.push('', `平均提供時間 ${r.avgServe.toFixed(1)}分`);
+  L.push('', `売上(税抜) ${n2(r.subtotal)}`, `人件費 ${n2(r.labor)}`, `労働時間 ${r2(r.hours)}時間`);
+  if (r.staff.length) { L.push('【出勤者】'); r.staff.forEach(x => L.push(`${x.name}:${r2(x.hours)}時間`)); }
+  L.push(`人件費率 ${r.laborRate.toFixed(1)}%`);
+  L.push(`20分オーバー ${r.over}件`, `累計呼び込み回数(77db以上) ${f.callOut || 0}回`, '欠品商品');
+  if (soldText().trim()) L.push(soldText().trim());
+  if (f.note && f.note.trim()) L.push('', f.note.trim());
+  return L.join('\n');
+}
+
+/* ===== 画面 ===== */
+const chkRow = (key, label) => `<div class="chk ${C.f[key] ? 'on' : ''}" data-tog="${key}"><i>${C.f[key] ? '✓' : ''}</i><span>${label}</span></div>`;
+const cntRow = d => `<div class="cnt"><span class="nm">${DNAME[d]}</span><input class="in" type="number" inputmode="numeric" min="0" placeholder="0" value="${esc(C.f['c' + d] || '')}" data-set="c${d}"><span class="u">枚</span></div>`;
+function sSales(r){
+  const span = `${new Date(C.from).getHours()}:${pad(new Date(C.from).getMinutes())}〜${new Date(r.to).getHours()}:${pad(new Date(r.to).getMinutes())}`;
+  return `<div class="sub" style="margin-bottom:4px">対象:${C.sameDayPrev ? `${esc(partName(C.sameDayPrev.part))}締めの後から` : '営業日の始まりから'}${C.saved && C.saved.savedAt ? '保存した時刻まで' : '今まで'}(${span})の会計</div>
+    <div class="row"><span class="lab">現金売上</span><b style="font-size:20px">${yen(r.by.cash)}</b></div>
+    <div class="row dash"><span class="lab">クレカ売上</span><b style="font-size:18px">${yen(r.by.card)}</b></div>
+    ${r.by.unknown ? `<div class="row dash"><span class="lab">支払方法の記録なし</span><b style="font-size:18px">${yen(r.by.unknown)}</b></div><div class="warn">支払方法が記録されていない会計があります(Firestoreのルール更新前の会計など)。現金の計算には入っていません。</div>` : ''}
+    <div class="row sep"><b>総売上</b><b class="big">${yen(r.sales)}</b></div>
+    <div class="row dash"><span class="lab">粗利総額(税抜売上 ${yen(r.subtotal)} − 原価 ${yen(r.cost)})</span><b style="font-size:20px">${yen(r.profit)}</b></div>
+    ${r.noCost.length ? `<div class="sub">原価が未登録の商品(原価0円で計算):${esc(r.noCost.slice(0, 8).join('、'))}${r.noCost.length > 8 ? ' ほか' : ''}。メニュー管理で登録できます。</div>` : ''}
+    <div class="row dash"><span class="lab">会計数 / 平均提供時間</span><b style="font-size:16px">${r.pays.length}件 / ${r.avgServe == null ? '-' : r.avgServe.toFixed(1) + '分'}</b></div>`;
+}
+function sBd(r){
+  return `<div class="box"><div class="t"><span>🏦 本日銀行入金</span><span>${yen(r.bank)}</span></div><div class="sub">${detLines(r.bankD)}</div></div>
+    <div class="box"><div class="t"><span>💴 本日レジ残り金合計</span><span>${yen(r.rest)}</span></div><div class="sub">${detLines(r.restD)}</div></div>
+    <div class="sub" style="font-weight:800;color:#1f1d1a;margin-top:12px;font-size:14px">袋の確認</div>
+    ${chkRow('bag0', '銀行入金分を袋に入れた')}${chkRow('bag1', 'レジ金を別の袋に分けて入れた')}`;
+}
+function sExch(r){
+  if (!r.barEntered) return '<div class="sub">棒銀の残り本数を入力してください(必須)。</div>';
+  return (r.bar <= 1 ? `<div class="warn">⚠ 100円棒銀が残り${r.bar}本です。両替してください。</div>` : '')
+    + `<div class="row dash"><span class="lab">棒銀の使用本数(前回より減った本数)</span><b>${r.prevBar == null ? '—(前回の記録なし)' : r.barUsed + '本'}</b></div>`;
+}
+function sDiff(r){
+  const d = r.diff;
+  return `<div class="sub">現金売上 + ${C.sameDayPrev ? '前回' : '昨日'}レジ残り金 = 銀行入金 + レジ残り金合計</div>
+    <div style="margin-top:6px;font-size:16px;line-height:1.9">${yen(r.by.cash)} + ${yen(r.prevRest)}${r.barAdd ? ` + 棒銀${r.barUsed}本×¥5,000(${yen(r.barAdd)})` : ''} = ${yen(r.left)}<br>${yen(r.bank)} + ${yen(r.rest)} = ${yen(r.right)}</div>
+    <div class="row sep"><b>レジ金差異</b><b class="big ${d === 0 ? 'ok' : 'ng'}">${yen(d)}</b></div>
+    ${d !== 0 ? `<div class="warn">${d > 0 ? '実際の金額が多い状態です。' : '実際の金額が足りない状態です。'}下の確認項目を全てチェックしてください。</div>
+      <div class="box"><div class="t"><span>差異が出たときの確認</span></div>${DIFF_CHECKS.map((t, i) => chkRow('dc' + i, t)).join('')}</div>` : ''}`;
+}
+function sCum(r){
+  const dep = isDepositDay(), f = C.f;
+  let act;
+  if (f.deposited) act = `<div class="warn ok">✓ リセット${C.myReset ? '済み' : 'します'}(${C.myReset ? '' : '保存すると'}累計が0円になります)</div><button class="btn2" data-act="undoReset">リセットを取り消す</button>`;
+  else if (f.resetOpen) act = `<div class="box"><div class="t"><span>リセット前の確認(全て必須)</span></div>${RESET_CHECKS.map((t, i) => chkRow('rc' + i, t)).join('')}</div>
+      <button class="btn1" data-act="reset" ${RESET_CHECKS.every((_, i) => f['rc' + i]) ? '' : 'disabled'}>リセットを確定する(${yen(r.cumIncl)})</button><button class="btn3" data-tog="resetOpen">やめる</button>`;
+  else act = dep ? `<button class="btn1" data-tog="resetOpen">銀行入金完了 → 累計をリセット</button><button class="btn3" data-tog="resetOpen">累計銀行入金をリセット(入金日以外)</button>`
+    : '<button class="btn2" data-tog="resetOpen">累計銀行入金をリセット</button>';
+  return `<h2>累計銀行入金 <span>${dep ? '本日は入金日(月・金)です' : '入金日は月・金です'}</span></h2>
+    <div class="row dash"><span class="lab">今回分を除く累計</span><b class="big" style="font-size:20px">${yen(r.cumBefore)}</b></div>
+    <div class="row sep"><b>今回分を含む累計</b><b class="big">${yen(r.cumIncl)}</b></div>
+    <div class="sub" style="margin:8px 0">▶ 紙幣・硬貨の内訳:${detLines(r.cumDet)}</div>${act}`;
+}
+function sProd(r){ return r.rows.length ? r.rows.map(x => `<div class="row dash"><span class="lab" style="flex:1">${esc(x.name)}</span><b style="font-size:18px">${x.qty}個</b></div>`).join('') : '<div class="sub">この時間帯の会計はまだありません。</div>'; }
+function sStaff(){
+  const dir = C.staffDir;
+  return (C.f.staffHours || []).map((x, i) => `<div class="prow"><select class="in" style="flex:2" data-staff="${i}" data-k="name"><option value=""></option>${dir.map(nm => `<option ${nm === x.name ? 'selected' : ''}>${esc(nm)}</option>`).join('')}${x.name && !dir.includes(x.name) ? `<option selected>${esc(x.name)}</option>` : ''}</select>
+    <input class="in" style="flex:1" type="number" step="0.25" inputmode="decimal" placeholder="時間" value="${x.hours === 0 || x.hours ? esc(x.hours) : ''}" data-staff="${i}" data-k="hours"><button class="x" data-staffdel="${i}" aria-label="削除">✕</button></div>`).join('')
+    + '<button class="btn3" data-act="staffAdd">＋ スタッフを追加</button>';
+}
+function sLabor(r){
+  return `<div class="row dash"><span class="lab">人件費(平均時給 ${n2(r.wage)}円 × ${r2(r.hours)}h)</span><b>${yen(r.labor)}</b></div>
+    <div class="row dash"><span class="lab">人件費率(税抜売上比)</span><b>${r.laborRate.toFixed(1)}%</b></div>`;
+}
+function sMiss(r){ const m = missing(r); return m.length ? `<div class="warn">保存するには次が必要です:${m.join('、')}</div>` : ''; }
+
+function render(){
+  const di = dinfo(C.day);
+  const head = `<a class="back" href="cashier.html">‹ 会計画面に戻る</a>
+    <div class="hd"><small>DAILY CASH REPORT</small><label class="badge">${di.m}/${di.d}(${di.w}) ▾<input type="date" value="${C.day}" data-act="date" aria-label="日付"></label></div>
+    <h1>レジ締め <span>${esc(partName(C.part))}</span></h1>
+    <div class="parts" role="group" aria-label="締める営業">${C.parts.map((p, i) => `<button data-part="${i}" aria-pressed="${i === C.part}">${esc(p.name)}締め<small>${esc(p.start)}〜</small></button>`).join('')}</div>`;
+  if (!C.loaded) { $('app').innerHTML = head + '<p class="sub" style="padding:30px 0">読み込み中…</p>'; return; }
+  const r = calc(), f = C.f;
+  $('app').innerHTML = head + `
+    <div class="sub" style="margin:-4px 0 10px">日付のバッジで別の日の締めを開けます。${C.day !== bizToday() ? '(過去の日を表示中)' : ''}${C.saved ? ' ✓この締めは保存済みです。' : ''}</div>
+    <div class="card"><h2>担当者</h2><input class="in l" placeholder="氏名を入力" value="${esc(f.staff || '')}" data-set="staff"></div>
+    <div class="card"><h2>売上 <span>会計画面の会計から自動集計</span></h2><div id="s-sales">${sSales(r)}</div>
+      <div class="sub" style="margin-top:8px">${C.part < C.parts.length - 1 ? `この締めを保存した後の会計は、次の「${esc(partName(C.part + 1))}締め」に入ります。` : 'この締めを保存した後に入った現金の会計は、翌日の「昨日レジ残り金」に自動で加算されます。'}</div></div>
+    <div class="card"><h2>スプレッドシート貼り付け用 <span>日付範囲を選んでコピー(過去30日以内)</span></h2><button class="btn4" data-act="sheet">開く</button></div>
+    <div class="card"><h2>レジ残り金</h2><div class="row"><span class="lab">${C.sameDayPrev ? '前回' : '昨日'}レジ残り金</span>${C.prev ? `<b class="big" style="font-size:22px">${yen(r.prevRest)}</b></div>
+      <div class="sub">前回の締め(${esc(C.prev.day)} ${esc(partName(C.prev.part))})のレジ残り金が自動で入っています。${C.postCash ? `締め後の現金売上 ${yen(C.postCash)} も加算済みです。` : ''}</div>`
+      : `<span style="width:55%"><input class="in" type="number" inputmode="numeric" value="${esc(f.prevRestManual || '')}" data-set="prevRestManual"></span></div><div class="sub">前回の締めデータが見つかりません(最大10日さかのぼります)。今回だけ手入力してください。</div>`}</div>
+    <div class="card"><h2>今回の紙幣・硬貨枚数</h2>${DENOMS.map(cntRow).join('')}
+      <div class="row dash"><span class="lab">本日銀行入金</span><b class="big" id="tb">${yen(r.bank)}</b></div><div class="row dash"><span class="lab">本日レジ残り金合計</span><b class="big" id="tr">${yen(r.rest)}</b></div>
+      <div class="sub">5千円札10枚・千円札25枚(5千円札が2枚以下なら35枚)・500円玉20枚・100円玉・50円玉はレジ金として残り、それ以外は銀行入金(売上封筒金)に入ります。</div></div>
+    <div class="card"><h2>銀行入金・レジ残り金の内訳</h2><div id="s-bd">${sBd(r)}</div></div>
+    <div class="card"><h2>両替指示 <span>棒銀の残り本数を入力(必須)</span></h2><div class="row"><span class="lab">100円棒銀 残り本数</span><span style="width:50%"><input class="in" type="number" inputmode="numeric" placeholder="0" value="${f.bar === undefined ? '' : esc(f.bar)}" data-set="bar"></span></div><div id="s-exch">${sExch(r)}</div></div>
+    <div class="card"><h2>レジ金差異</h2><div id="s-diff">${sDiff(r)}</div></div>
+    <div class="card" id="s-cum">${sCum(r)}</div>
+    <div class="card"><h2>商品点数 <span>会計から自動集計</span></h2><div id="s-prod">${sProd(r)}</div></div>
+    <div class="card"><h2>人件費 <span>シフトアプリ(harubarushifty)の確定シフトから</span></h2>
+      ${C.shiftOk ? '' : '<div class="warn">シフトアプリのデータを読み込めませんでした。出勤者と時間を手入力してください。</div>'}
+      <div class="row"><span class="lab">人件費計算用 平均時給<br><span class="sub">保存すると次回の締めでも使います</span></span><span style="width:40%"><input class="in" type="number" inputmode="numeric" value="${esc(f.wage)}" data-set="wage"></span></div>
+      <div class="sub" style="margin-bottom:4px">出勤者と労働時間(${esc(partName(C.part))}の時間帯に入っている確定シフトから自動入力。実際に合わせて直してください)</div>
+      <div id="s-staff">${sStaff()}</div><div id="s-labor" style="margin-top:8px">${sLabor(r)}</div></div>
+    <div class="card"><h2>報告項目</h2>
+      <div class="row"><span class="lab">20分オーバー(件)<br><span class="sub">注文から提供済までの時間から自動</span></span><b class="big" style="font-size:20px" id="s-over">${r.over}件</b></div>
+      <div class="row dash"><span class="lab">累計呼び込み回数(77db以上)</span><span style="width:35%"><input class="in" type="number" inputmode="numeric" placeholder="0" value="${esc(f.callOut || '')}" data-set="callOut"></span></div>
+      <div class="row dash"><span class="lab">欠品商品<br><span class="sub">売切設定から自動</span></span><b style="font-size:16px;text-align:right;white-space:pre-wrap">${esc(soldText() || 'なし')}</b></div>
+      <div class="sub" style="margin-top:8px">特記事項</div><textarea class="in l" style="height:60px;margin-top:4px" placeholder="メモ" data-set="note">${esc(f.note || '')}</textarea></div>
+    <div id="s-miss">${sMiss(r)}</div>
+    <button class="btn1" id="s-save" style="font-size:18px;padding:18px" ${missing(r).length || C.saving ? 'disabled' : ''} data-act="save">${C.saving ? '保存中…' : C.saved ? '✓ 保存済み(もう一度保存する)' : `${esc(partName(C.part))}締めを保存`}</button>
+    <div class="card" style="margin-top:14px"><h2>LINE報告用テキスト <span>コピーしてLINEに貼り付け</span></h2><button class="btn4" data-act="copy" style="margin-bottom:10px">報告文をコピー</button><div class="text" id="s-text">${esc(reportText(r))}</div></div>`;
+}
+/* 入力中は画面全体を作り直さず、計算結果の部分だけ更新する */
+function refresh(){
+  if (!C.loaded) return;
+  const r = calc(), set = (id, h) => { const e = $(id); if (e) e.innerHTML = h; };
+  set('s-sales', sSales(r)); set('s-prod', sProd(r)); set('s-bd', sBd(r)); set('s-diff', sDiff(r)); set('s-cum', sCum(r)); set('s-exch', sExch(r)); set('s-labor', sLabor(r)); set('s-miss', sMiss(r)); set('s-text', esc(reportText(r)));
+  set('tb', yen(r.bank)); set('tr', yen(r.rest)); set('s-over', r.over + '件');
+  const sb = $('s-save'); if (sb) { sb.disabled = missing(r).length > 0 || C.saving; sb.textContent = C.saving ? '保存中…' : C.saved ? '✓ 保存済み(もう一度保存する)' : `${partName(C.part)}締めを保存`; }
+}
+
+/* ===== 操作 ===== */
+$('app').addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.set) { C.f[t.dataset.set] = t.value; refresh(); }
+  else if (t.dataset.staff != null) { C.f.staffHours[+t.dataset.staff][t.dataset.k] = t.value; refresh(); }
+});
+$('app').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.act === 'date' && t.value) { C.day = t.value; loadAll().catch(loadErr); }
+  else if (t.dataset.staff != null) { C.f.staffHours[+t.dataset.staff][t.dataset.k] = t.value; refresh(); }
+});
+$('app').addEventListener('click', e => {
+  const tog = e.target.closest('[data-tog]'); if (tog) { C.f[tog.dataset.tog] = !C.f[tog.dataset.tog]; return refresh(); }
+  const p = e.target.closest('[data-part]'); if (p) { C.part = +p.dataset.part; return loadAll().catch(loadErr); }
+  const sd = e.target.closest('[data-staffdel]'); if (sd) { C.f.staffHours.splice(+sd.dataset.staffdel, 1); $('s-staff').innerHTML = sStaff(); return refresh(); }
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'staffAdd') { C.f.staffHours.push({ name:'', hours:'' }); $('s-staff').innerHTML = sStaff(); }
+  else if (act === 'reset') { C.f.deposited = true; C.f.resetOpen = false; refresh(); }
+  else if (act === 'undoReset') { C.f.deposited = false; RESET_CHECKS.forEach((_, i) => { C.f['rc' + i] = false; }); refresh(); }
+  else if (act === 'copy') copyText(reportText(calc()));
+  else if (act === 'sheet') openSheet();
+  else if (act === 'save') save();
+});
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); toast('コピーしました。LINEに貼り付けてください'); }
+  catch (e) { openModal(`<h3>報告文</h3><textarea class="in" style="height:320px" readonly>${esc(t)}</textarea><div class="btns"><button class="pri" data-mclose>閉じる</button></div>`); }
+}
+async function save(){
+  const r = calc(), miss = missing(r); if (miss.length) return toast('保存できません:' + miss.join('、'));
+  const fb = C.fb, id = closeId(C.day, C.part);
+  C.saving = true; refresh();
+  try {
+    const form = { ...C.f }; delete form.resetOpen;
+    if (C.day !== bizToday() && form.soldout == null) form.soldout = '';
+    if (C.day === bizToday()) form.soldout = soldText();
+    await fb.saveClose(id, { day:C.day, part:C.part, partName:partName(C.part), staff:C.f.staff || '', form,
+      sales:r.sales, cash:r.by.cash, card:r.by.card, unknown:r.by.unknown, subtotal:r.subtotal, cost:r.cost, profit:r.profit, count:r.pays.length, avgServe:r.avgServe, over:r.over,
+      from:C.from, to:r.to, prevRest:r.prevRest, bank:r.bank, bankD:r.bankD, rest:r.rest, restD:r.restD, diff:r.diff, bar:r.bar, barUsed:r.barUsed,
+      cumBefore:r.cumBefore, cumIncl:r.cumIncl, products:r.rows, hours:r.hours, wage:r.wage, labor:r.labor, staffHours:r.staff });
+    /* 累計銀行入金のリセット(取り消しは記録を消す) */
+    if (Number(C.f.wage) > 0 && Number(C.f.wage) !== C.wage) { C.wage = Number(C.f.wage); fb.saveSettings({ closeWage:C.wage }).catch(() => {}); }
+    if (C.f.deposited && !C.myReset) await fb.addCumReset({ day:C.day, closeId:id, amount:r.cumIncl, detail:r.cumDet });
+    if (!C.f.deposited && C.myReset) await fb.deleteCumReset(C.myReset.id);
+    C.saving = false;
+    toast(`${partName(C.part)}締めを保存しました${C.part < C.parts.length - 1 ? '(このあとの会計は次の締めに入ります)' : '(翌日の「昨日レジ残り金」・累計に引き継がれます)'}`);
+    await loadAll();
+  } catch (er) { C.saving = false; refresh(); toast(/permission/i.test(String(er && (er.code || er.message))) ? '保存できませんでした。Firestoreのルールを更新してください。' : '保存できませんでした。通信状況を確認して、もう一度押してください。'); }
+}
+
+/* スプレッドシート貼り付け用(1日1行。ランチ・ディナーの合計か、どちらかだけ) */
+function openSheet(){
+  const to = C.day, from = shiftDay(to, -6);
+  openModal(`<h3>スプレッドシート貼り付け用</h3><p class="sub">日付の範囲(30日前まで)を選び、売上だけ・粗利だけを別々にコピーできます。未保存の日は空行になります。</p>
+    <div class="grid2"><label>開始<input class="in" id="shFrom" type="date" value="${from}"></label><label>終了<input class="in" id="shTo" type="date" value="${to}"></label></div>
+    <label class="sub" style="display:grid;gap:4px;font-weight:700">対象<select class="in" id="shPart"><option value="all">1日の合計(${C.parts.map(p => esc(p.name)).join('+')})</option>${C.parts.map((p, i) => `<option value="${i}">${esc(p.name)}締めだけ</option>`).join('')}</select></label>
+    <div class="btns"><button data-mclose>閉じる</button><button class="pri" data-sheet="sales">売上をコピー</button><button class="pri" data-sheet="profit">粗利をコピー</button></div><div id="shOut"></div>`);
+}
+$('modal').addEventListener('click', async e => {
+  if (e.target === $('modal') || e.target.closest('[data-mclose]')) { $('modal').hidden = true; return; }
+  const b = e.target.closest('[data-sheet]'); if (!b) return;
+  let a = $('shFrom').value; const z = $('shTo').value, part = $('shPart').value; if (!a || !z || a > z) return;
+  const lim = shiftDay(bizToday(), -30); if (a < lim) a = lim;
+  const closes = await C.fb.getCloses(a, shiftDay(z, 1));
+  const vals = []; for (let d = a, g = 0; d <= z && g < 40; d = shiftDay(d, 1), g++) {
+    const cs = closes.filter(x => x.day === d && (part === 'all' || String(x.part) === part));
+    vals.push(cs.length ? cs.reduce((s, x) => s + (b.dataset.sheet === 'profit' ? (x.profit || 0) : (x.sales || 0)), 0) : '');
+  }
+  const t = vals.join('\n');
+  $('shOut').innerHTML = `<p class="sub" style="margin-top:6px">${a}〜${z}の${b.dataset.sheet === 'profit' ? '粗利' : '売上'}(1日1行)</p><textarea class="in" style="height:160px" readonly>${esc(t)}</textarea>`;
+  try { await navigator.clipboard.writeText(t); toast('コピーしました'); } catch (er) {}
+});
+function openModal(h){ $('modalBody').innerHTML = h; $('modal').hidden = false; }
+function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3800); }
+function loadErr(e){ console.error(e); $('app').innerHTML = `<a class="back" href="cashier.html">‹ 会計画面に戻る</a><p class="warn" style="padding:30px 0">読み込めませんでした。${/permission/i.test(String(e && (e.code || e.message))) ? 'Firestoreのルールを更新してください(closes・cumResets・payments)。' : '通信状況を確認して、画面を読み込み直してください。'}</p>`; }
+
+/* 未保存の締めは、ほかの端末で入った会計も自動で反映する(入力中は触らない) */
+setInterval(async () => {
+  if (!C.loaded || C.saving || (C.saved && C.saved.savedAt) || C.day !== bizToday() || document.activeElement && document.activeElement.matches('input,textarea,select')) return;
+  try {
+    const ds = dayStart(C.day), de = ds + 864e5;
+    const [lines, pays] = await Promise.all([C.fb.getLines(ds - 864e5, de), C.fb.getPayments(ds - 3600e3, de + 3600e3)]);
+    C.allLines = lines; C.allPays = new Map(pays.map(p => [p.payId, p])); refresh();
+  } catch (e) {}
+}, 30000);
+
+/* ===== ログイン・起動 ===== */
+async function gateGo(){
+  const fb = await FBP; $('gateErr').hidden = true;
+  try { await fb.login($('em').value.trim(), $('pw').value); }
+  catch (e) { $('gateErr').hidden = false; $('gateErr').textContent = 'ログインできませんでした。メールアドレスとパスワードを確認してください。'; }
+}
+$('gateGo').addEventListener('click', gateGo);
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') gateGo(); });
+let started = false;
+FBP.then(fb => {
+  C.fb = fb;
+  fb.watchStaff(u => {
+    $('gate').hidden = !!u;
+    if (!u || started) return;
+    started = true;
+    fb.watchMenu(list => { C.menu = list; if (C.loaded) refresh(); });
+    fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) C.parts = st.dayparts; if (Number(st.closeWage) > 0) C.wage = Number(st.closeWage); }).catch(() => {})
+      .finally(() => { C.part = partNow(); loadAll().catch(loadErr); });
+  });
+}).catch(loadErr);
+</script>
+</body>
+</html>
