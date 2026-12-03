@@ -13,6 +13,8 @@ window.MO_CONFIG = {
   LIFF_ID: '2012857995-4PAY37iN',            // LINE DevelopersのLIFFアプリの「LIFF ID」(例: '2001234567-AbCdEfGh')。空のままだとLINEログインなしで動きます
   LINE_REQUIRED: true,      // true:注文にLINEログインが必須 / false:LINEなしでも注文できる
   LINE_OA_ID: '@462xwwxj',         // LINE公式アカウントのベーシックID(例: '@123abcde')。入れると、友だちでないお客様に「友だち追加」ボタンを出します
+  SHIFT_API_URL: 'https://script.google.com/macros/s/AKfycbz0rDq-wtdhfK8kVhPLdEhj3a7v4p8DyU25tExyRXa-k4oRw0whUIDP44GT2E6wN_eoDQ/exec',
+                            // シフトアプリ(harubarushifty)のスタッフ用GAS。レジ締めの人件費に、確定シフトの出勤者・労働時間を使います
   SHOP_NAME: '出汁と卵 夜',   // 画面上部とQRカードに表示する店名
   ALLOW_NOTE: false,        // true にすると、お客様が商品ごとにメモ(例:氷なし)を書けます
   POLL_MS: 5000,            // 厨房画面の更新間隔(ミリ秒)
