@@ -15,7 +15,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1130c');
+  add('modulepreload', 'fb.js?v=1203a');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -193,6 +193,21 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   #printArea{display:block}
   html,body{background:#fff!important}
 }
+.modebtn{min-height:44px;padding:0 16px;border-radius:10px;background:#24352a;border:2px solid #58c27d;color:#d6f3df;font-weight:700;font-size:14px}
+.modebtn b{font-size:17px;margin-left:4px;color:#fff}
+.modebtn.none{background:var(--chip);border-color:transparent;color:var(--text)}
+.mlead{font-size:13.5px;color:var(--mute);line-height:1.7;max-width:720px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:14px}
+.mcard{display:grid;gap:10px;padding:16px;border-radius:14px;background:var(--panel);border:2px solid transparent}
+.mcard.cur{border-color:#58c27d;background:#24352a}
+.mcard h3{display:flex;align-items:baseline;gap:10px;font-size:24px;font-weight:900}
+.mcard h3 small{font-size:13px;font-weight:700;color:var(--mute)}
+.mcard .now{font-size:13px;font-weight:900;color:#7fd39a}
+.mcard label{display:grid;gap:5px;font-size:12.5px;font-weight:700;color:var(--mute)}
+.mcard input{min-height:44px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--field);color:var(--text);font:inherit;font-size:15px}
+.mcard p{font-size:13px;color:var(--mute)}
+.mcard button{min-height:52px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:16px}
+.mcard button:disabled{background:var(--chip);color:var(--mute)}
 @media (prefers-reduced-motion:reduce){.snack{transition:none}}
 </style>
 </head>
@@ -201,6 +216,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 <header class="bar">
   <h1 id="shopName"></h1>
   <p class="count">未会計<b id="nTables">0</b>卓 / 合計<b id="nSum">0円</b></p>
+  <button class="modebtn" id="modeBtn" hidden>営業 <b id="modeName">-</b></button>
   <button class="tbtn" id="histBtn">会計履歴・領収書</button>
   <button class="tbtn" id="guideBtn" hidden>卓の案内 <span id="openCount"></span></button>
   <button class="tbtn" id="soldBtn" hidden>売切の設定</button>
@@ -264,6 +280,14 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
     <div class="hlist" id="hList"></div>
   </div>
 </div>
+<div class="entry" id="modeSheet" hidden role="dialog" aria-modal="true" aria-labelledby="modeTitle">
+  <header><h2 id="modeTitle">営業の切り替え(昼・夜)</h2><button class="x" data-mclose aria-label="閉じる">✕</button></header>
+  <div class="body">
+    <p class="mlead">切り替えると、お客様の注文画面のメニューと店名がすぐに変わります。ほかの営業の商品はお客様から注文できなくなります(注文・席料の入力からは入れられます)。商品をどの営業で出すかは、メニュー管理の「出す営業」で選びます。</p>
+    <div class="mgrid" id="modeGrid"></div>
+    <p class="mlead" style="margin-top:14px">時間帯の名前・開始時刻は、分析画面の「昼・夜の設定」で変えられます。</p>
+  </div>
+</div>
 <div id="printArea"></div>
 
 <div class="snack" id="snack" role="status"><span id="snackText"></span><button id="snackBtn" hidden>取り消す</button></div>
@@ -273,7 +297,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', CASHIER_POLL_MS:10000 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1130c') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -412,12 +436,47 @@ $('#detail').addEventListener('click', e => {
   else if (e.target.closest('[data-add]')) { const t = S.tables.find(x => x.table === S.sel); StaffTools.openEntry(t && t.lines.find(l => l.tableId)?.tableId, e.target.closest('[data-add]').dataset.add); }
 });
 
+/* ===== 営業の切り替え(昼・夜) ===== */
+const MD = { parts:[{ name:'昼', start:'10:00' }, { name:'夜', start:'16:00' }], mode:null, shop:'', menu:[], busy:false };
+function renderMode(){
+  const cur = MD.parts[MD.mode];
+  $('#modeName').textContent = cur ? cur.name : '未設定';
+  $('#modeBtn').classList.toggle('none', !cur);
+  if ($('#modeSheet').hidden) return;
+  const live = MD.menu.filter(m => !m.hidden);
+  $('#modeGrid').innerHTML = MD.parts.map((p, i) => {
+    const n = live.filter(m => !Array.isArray(m.parts) || !m.parts.length || m.parts.includes(i)).length;
+    return `<div class="mcard${MD.mode === i ? ' cur' : ''}">
+      <h3>${esc(p.name)}<small>${esc(p.start || '')}〜</small>${MD.mode === i ? '<span class="now">営業中</span>' : ''}</h3>
+      <label>注文画面に出す店名<input data-mshop="${i}" value="${esc(p.shop || '')}" placeholder="${esc(CFG.SHOP_NAME)}" maxlength="30"></label>
+      <p>この営業で出す商品 ${n}品</p>
+      <button data-mset="${i}"${MD.busy ? ' disabled' : ''}>${MD.mode === i ? '店名を更新する' : `「${esc(p.name)}」に切り替える`}</button>
+    </div>`;
+  }).join('');
+}
+$('#modeBtn').addEventListener('click', () => { $('#modeSheet').hidden = false; document.body.style.overflow = 'hidden'; renderMode(); });
+$('#modeSheet').addEventListener('click', async e => {
+  if (e.target.closest('[data-mclose]')) { $('#modeSheet').hidden = true; document.body.style.overflow = ''; return; }
+  const b = e.target.closest('[data-mset]'); if (!b || MD.busy) return;
+  const i = +b.dataset.mset, shop = $(`[data-mshop="${i}"]`).value.trim();
+  MD.parts = MD.parts.map((p, j) => j === i ? { ...p, shop } : p);
+  MD.busy = true; renderMode();
+  try {
+    const fb = await FBP;
+    await fb.setMode(i, shop || CFG.SHOP_NAME);
+    await fb.saveSettings({ dayparts:MD.parts }).catch(() => {});
+    $('#modeSheet').hidden = true; document.body.style.overflow = '';
+    snack(`「${MD.parts[i].name}」の営業に切り替えました。お客様の注文画面に反映されています`);
+  } catch (er) { snack('切り替えられませんでした。通信状況を確認してください。'); }
+  MD.busy = false; renderMode();
+});
+
 /* ===== 注文・席料の入力 / 卓の案内 / 売切の設定(staff-tools.js・Firebase版) ===== */
 const curTableId = () => S.sel ? S.tables.find(x => x.table === S.sel)?.lines.find(l => l.tableId)?.tableId : null;
 $('#entryBtn').addEventListener('click', () => StaffTools.openEntry(curTableId(), 'menu'));
 $('#guideBtn').addEventListener('click', () => StaffTools.openGuide());
 $('#soldBtn').addEventListener('click', () => StaffTools.openSold());
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modeSheet').hidden) { $('#modeSheet').hidden = true; document.body.style.overflow = ''; return; } if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; } });
 
 /* ===== 会計済 / 取り消し ===== */
 async function pay(){
@@ -595,12 +654,13 @@ if (MODE === 'fb') {
     if (u) {
       $('#gate').hidden = true;
       if (!off) {
-        $('#entryBtn').hidden = false; $('#guideBtn').hidden = false; $('#soldBtn').hidden = false;
+        $('#entryBtn').hidden = false; $('#guideBtn').hidden = false; $('#soldBtn').hidden = false; $('#modeBtn').hidden = false;
+        fb.watchMenu(list => { MD.menu = list; MD.mode = list.mode; MD.shop = list.shop; renderMode(); });
         const clear = () => fb.clearOldSold().catch(() => {});   /* 前の営業日の売切を自動で解除 */
         clear(); setInterval(clear, 10 * 60e3);
         StaffTools.init({ fbp:FBP, snack, onAdded:r => { S.sel = r.table; S.sig = null; render(); } });
         StaffTools.onTables(list => { $('#openCount').textContent = `${list.filter(t => t.open).length}/${list.length}`; });
-        fb.getSettings().then(st => { if (st.receipt) { RC.set = Object.assign(RC.set, st.receipt); store.set(RC_KEY, RC.set); } }).catch(() => {});
+        fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) { MD.parts = st.dayparts; renderMode(); } if (st.receipt) { RC.set = Object.assign(RC.set, st.receipt); store.set(RC_KEY, RC.set); } }).catch(() => {});
       }
       if (!off) off = fb.watchUnpaid((lines, cached) => { applyLines(lines); cached ? stat(false, `サーバーとつながっていません(最後に届いた内容を表示中 / v${fb.VER})`) : stat(true, 'リアルタイム受信中'); },
         code => stat(false, code === 'permission' ? 'このアカウントでは表示できません。設定を確認してください' : `受信が止まりました。画面を読み込み直してください(${code} / v${fb.VER})`));
