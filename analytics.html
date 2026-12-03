@@ -14,7 +14,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js');
+  add('modulepreload', 'fb.js?v=1203a');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -49,6 +49,21 @@ main{max-width:1100px;margin:0 auto;padding:0 14px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{min-height:38px;padding:0 14px;border-radius:999px;background:var(--chip);color:#d9d3c7;font-weight:700;font-size:14px}
 .seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.partbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.partbar .tbtn{min-height:38px;font-size:13px}
+.partset{margin:6px 0 4px;padding:14px 16px;border-radius:12px;background:var(--panel);display:grid;gap:10px;max-width:560px}
+.partset[hidden]{display:none}
+.partset h3{font-size:15px;font-weight:900}
+.partset p{font-size:12.5px;color:var(--mute);line-height:1.6}
+.prow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.prow input{min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:#211f1d;color:var(--text);font:inherit;font-size:15px}
+.prow input[type=text]{width:9em}
+.prow span{font-size:13px;color:var(--mute)}
+.prow .del{min-height:40px;padding:0 12px;border-radius:9px;background:var(--chip);font-size:13px;font-weight:700}
+.pacts{display:flex;gap:10px;flex-wrap:wrap}
+.pacts button{min-height:44px;padding:0 16px;border-radius:10px;background:var(--chip);font-weight:700;font-size:14px}
+.pacts .save{background:var(--accent);color:var(--accent-ink)}
+.kpi .split{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px}
 .range{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
 .period{font-size:13px;color:var(--mute);padding:2px 0 4px}
 
@@ -172,10 +187,17 @@ td.rk{color:var(--mute);width:2.5em}
     <div class="range" id="range" hidden>
       <input type="date" id="from" aria-label="開始日"> 〜 <input type="date" id="to" aria-label="終了日">
     </div>
+    <div class="partbar"><div class="seg" id="parts" role="group" aria-label="営業時間帯"></div><button class="tbtn" id="partBtn">昼・夜の設定</button></div>
     <div class="seg" id="groups" role="group" aria-label="区分"></div>
     <div class="seg" id="metric" role="group" aria-label="並べ替えの基準">
       <button data-m="qty" aria-pressed="true">出数で見る</button><button data-m="sales" aria-pressed="false">売上で見る</button>
     </div>
+  </div>
+  <div class="partset" id="partSet" hidden>
+    <h3>昼・夜(営業時間帯)の分け方</h3>
+    <p>それぞれの時間帯が始まる時刻を入れてください。次の時間帯が始まるまでが、その時間帯になります。お客様が来店して最初に注文した時刻で分けるので、昼のお客様が夜の時間に入ってから追加した注文も「昼」に入ります。</p>
+    <div id="partRows" style="display:grid;gap:8px"></div>
+    <div class="pacts"><button id="partAdd">＋ 時間帯を追加</button><button class="save" id="partSave">保存する</button></div>
   </div>
   <p class="period" id="periodText"></p>
 
@@ -253,7 +275,7 @@ td.rk{color:var(--mute);width:2.5em}
 /* ===== 設定(config.js で上書き) ===== */
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', DAY_START_HOUR:4, LATE_MIN:20 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
 const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR) || 0, 0), 12);   /* 営業日の区切り(この時刻より前は前日扱い) */
 
 const $ = s => document.querySelector(s);
@@ -292,14 +314,34 @@ function rangeOf(key){
 }
 
 /* ===== 状態 ===== */
-const S = { period:'month', group:'all', metric:'qty', late:Number(CFG.LATE_MIN) || 20, menu:[], lines:[], range:null, cache:new Map(), loading:false, sortKey:null };
+const PARTS0 = [{ name:'昼', start:'10:00' }, { name:'夜', start:'16:00' }];
+const S = { part:'all', parts:PARTS0, period:'month', group:'all', metric:'qty', late:Number(CFG.LATE_MIN) || 20, menu:[], lines:[], range:null, cache:new Map(), loading:false, sortKey:null };
 const mem = {};
 const store = {
   get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return k in mem ? mem[k] : d; } },
   set(k, v){ mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
-(() => { const p = store.get('mo_an_prefs', null); if (p) { S.period = p.period || S.period; S.metric = p.metric || S.metric; S.late = Number(p.late) || S.late; } })();
-const savePrefs = () => store.set('mo_an_prefs', { period:S.period, metric:S.metric, late:S.late });
+(() => { const p = store.get('mo_an_prefs', null); if (p) { S.period = p.period || S.period; S.metric = p.metric || S.metric; S.late = Number(p.late) || S.late; S.part = p.part ?? 'all'; } })();
+S.parts = store.get('mo_dayparts', PARTS0);
+const savePrefs = () => store.set('mo_an_prefs', { period:S.period, metric:S.metric, late:S.late, part:S.part });
+
+/* ===== 昼・夜(営業時間帯)の振り分け =====
+   来店(会計の区切り)ごとに、最初の注文の時刻で時間帯を決める */
+const toMin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return ((h || 0) * 60 + (m || 0)) % 1440; };
+function partIndexAt(t){
+  const d = new Date(t), m = d.getHours() * 60 + d.getMinutes();
+  const ps = S.parts.map((p, i) => ({ i, s:toMin(p.start) })).sort((a, b) => a.s - b.s);
+  let hit = ps[ps.length - 1];   /* 最初の開始より前は、一番遅い時間帯(前日の夜など)の続き */
+  ps.forEach(p => { if (p.s <= m) hit = p; });
+  return hit.i;
+}
+function tagParts(lines){
+  const first = new Map();
+  lines.forEach(l => { const k = l.session || l.payId || l.orderId || ('_' + l.at); if (!first.has(k) || l.at < first.get(k)) first.set(k, l.at); });
+  lines.forEach(l => { l.part = partIndexAt(first.get(l.session || l.payId || l.orderId || ('_' + l.at))); });
+  return lines;
+}
+const partLabel = i => { const p = S.parts[i]; return p ? `${p.name}(${p.start}〜)` : ''; };
 
 /* ===== デモ用データ(Firebase未設定のとき) ===== */
 const DEMO_MENU = [
@@ -354,7 +396,7 @@ async function load(force){
   try {
     if (MODE === 'fb' && (force || !S.menu.length)) S.menu = await (await FBP).getMenu();
     if (MODE === 'demo') S.menu = DEMO_MENU;
-    S.lines = await fetchLines(range, force);
+    S.lines = tagParts(await fetchLines(range, force));
     $('#stat').textContent = (MODE === 'demo' ? 'デモ表示中 ' : '') + new Date().toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' }) + ' 時点';
   } catch (e) {
     $('#stat').className = 'stat off';
@@ -366,13 +408,14 @@ async function load(force){
 
 /* ===== 集計 ===== */
 function aggregate(){
+  const ALL = S.lines, base = S.part === 'all' ? ALL : ALL.filter(l => l.part === S.part);
   const info = new Map(S.menu.map(m => [String(m.id), m]));
   const meta = l => { const m = info.get(String(l.id)); return m ? { group:m.group || '', cat:m.cat || 'その他', name:m.name } : { group:'', cat:'(メニューにない商品)', name:l.name }; };
   /* 席料は商品の分析には含めず、売上・組単価にだけ含める(区分で絞り込んだときは含めない) */
   const amt = l => (Number(l.price) || 0) * (Number(l.qty) || 0);
-  const seats = S.group === 'all' ? S.lines.filter(l => l.seat) : [];
+  const seats = S.group === 'all' ? base.filter(l => l.seat) : [];
   const seatSales = seats.reduce((a, l) => a + amt(l), 0);
-  const lines = S.lines.filter(l => !l.seat).map(l => ({ ...l, ...meta(l), sales:amt(l) }))
+  const lines = base.filter(l => !l.seat).map(l => ({ ...l, ...meta(l), sales:amt(l) }))
     .filter(l => S.group === 'all' || l.group === S.group);
   const items = new Map(), cats = new Map(), groups = new Map();
   const add = (map, k, l, extra) => { const x = map.get(k) || { key:k, qty:0, sales:0, ...extra }; x.qty += l.qty; x.sales += l.sales; map.set(k, x); };
@@ -410,7 +453,11 @@ function aggregate(){
     lines.forEach(l => { const i = Math.floor((l.at - S.range[0]) / DAY); if (days[i]) { days[i].qty += l.qty; days[i].sales += l.sales; } });
   }
   const sold = new Set(items.keys());
-  const zero = S.menu.filter(m => !m.hidden && !sold.has(String(m.id)) && (S.group === 'all' || m.group === S.group));
+  /* 時間帯を選んでいるときは、ほかの時間帯でだけ出ている商品(その時間帯のメニューではない商品)は「出ていない商品」に入れない */
+  const other = new Set(S.part === 'all' ? [] : ALL.filter(l => l.part !== S.part && !l.seat).map(l => String(l.id)));
+  const zero = S.menu.filter(m => !m.hidden && !sold.has(String(m.id)) && !other.has(String(m.id)) && (S.group === 'all' || m.group === S.group));
+  /* 時間帯ごとの売上(すべてを表示しているときの内訳) */
+  const partSales = S.parts.map((p, i) => ALL.filter(l => l.part === i && (S.group === 'all' ? true : !l.seat && (info.get(String(l.id)) || {}).group === S.group)).reduce((a, l) => a + amt(l), 0));
   const groupOrder = [...new Set(S.menu.map(m => m.group || 'その他'))];
   /* 提供時間(分)。調理済・提供済の時刻が記録されている商品だけで計算する */
   const dur = (a, b) => a && b && b >= a ? (b - a) / 60000 : null;
@@ -426,7 +473,7 @@ function aggregate(){
   const hb = Array.from({ length:24 }, (_, i) => ({ h:(DAY0 + i) % 24, v:[] }));
   totals.forEach(x => hb[(new Date(x.l.at).getHours() - DAY0 + 24) % 24].v.push(x.t));
   time.hours = hb.map(x => ({ h:x.h, avg:x.v.length ? x.v.reduce((a, y) => a + y, 0) / x.v.length : 0, n:x.v.length }));
-  return { tot, seatSales, pays:pays.size, paidSales, items:[...items.values()], cats:[...cats.values()], groups, groupOrder, hours, days, spanDays, zero, time };
+  return { partSales, tot, seatSales, pays:pays.size, paidSales, items:[...items.values()], cats:[...cats.values()], groups, groupOrder, hours, days, spanDays, zero, time };
 }
 
 /* ===== 描画 ===== */
@@ -434,6 +481,8 @@ const metricName = () => S.metric === 'qty' ? '出数' : '売上';
 const fmt = v => S.metric === 'qty' ? n0(v) : yen(v);
 let A = null;
 function renderFilters(){
+  if (S.part !== 'all' && !S.parts[S.part]) S.part = 'all';
+  $('#parts').innerHTML = [['all', '昼夜すべて'], ...S.parts.map((p, i) => [i, p.name])].map(([v, l]) => `<button data-part="${v}" aria-pressed="${S.part === v}">${esc(l)}</button>`).join('');
   $('#periods').innerHTML = PERIODS.map(([k, l]) => `<button data-p="${k}" aria-pressed="${S.period === k}">${l}</button>`).join('');
   $('#range').hidden = S.period !== 'custom';
   const groups = [...new Set(S.menu.map(m => m.group).filter(Boolean))];
@@ -448,12 +497,13 @@ function render(){
   A = aggregate();
   const last = new Date(S.range[1] - 1);
   $('#periodText').textContent = `${ymd(S.range[0]).replace(/-/g, '/')}(${WD[new Date(S.range[0]).getDay()]}) 〜 ${ymd(last).replace(/-/g, '/')}(${WD[last.getDay()]})`
+    + (S.part !== 'all' ? ` ・ ${partLabel(S.part)}のお客様だけ` : '')
     + (DAY0 ? ` ・ 営業日は${DAY0}時で区切っています` : '');
 
   /* 合計 */
   const unit = A.pays ? Math.round(A.paidSales / A.pays) : 0;
   $('#kpis').innerHTML = `
-    <div class="kpi"><p>売上(税抜)</p><b>${yen(A.tot.sales + A.seatSales)}</b>${A.seatSales ? `<small>うち席料 ${yen(A.seatSales)}</small>` : ''}${TAX_PM ? `<small>税込の目安 ${yen(A.tot.sales + A.seatSales + TAX_RND((A.tot.sales + A.seatSales) * TAX_PM / 1000))}</small>` : ''}</div>
+    <div class="kpi"><p>売上(税抜)</p><b>${yen(A.tot.sales + A.seatSales)}</b>${A.seatSales ? `<small>うち席料 ${yen(A.seatSales)}</small>` : ''}${S.part === 'all' && S.parts.length > 1 ? `<small class="split">${S.parts.map((p, i) => `<span>${esc(p.name)} ${yen(A.partSales[i])}</span>`).join('')}</small>` : ''}${TAX_PM ? `<small>税込の目安 ${yen(A.tot.sales + A.seatSales + TAX_RND((A.tot.sales + A.seatSales) * TAX_PM / 1000))}</small>` : ''}</div>
     <div class="kpi"><p>出数</p><b>${n0(A.tot.qty)}</b><small>${A.items.length}品目</small></div>
     <div class="kpi"><p>会計組数</p><b>${n0(A.pays)}</b><small>会計済の組</small></div>
     <div class="kpi"><p>組単価(税抜)</p><b>${A.pays ? yen(unit) : '-'}</b><small>会計済の組の平均</small></div>`;
@@ -566,6 +616,25 @@ $('#periods').addEventListener('click', e => {
   load();
 });
 ['from', 'to'].forEach(id => $('#' + id).addEventListener('change', () => load()));
+$('#parts').addEventListener('click', e => { const b = e.target.closest('[data-part]'); if (!b) return; S.part = b.dataset.part === 'all' ? 'all' : Number(b.dataset.part); savePrefs(); render(); });
+let draft = null;
+function renderPartRows(){
+  $('#partRows').innerHTML = draft.map((p, i) => `<div class="prow" data-i="${i}"><input type="text" data-k="name" value="${esc(p.name)}" maxlength="10" aria-label="時間帯の名前"><span>開始</span><input type="time" data-k="start" value="${esc(p.start)}" aria-label="開始時刻">${draft.length > 1 ? `<button class="del" data-del="${i}">削除</button>` : ''}</div>`).join('');
+  $('#partAdd').hidden = draft.length >= 4;
+}
+$('#partBtn').addEventListener('click', () => { const open = $('#partSet').hidden; $('#partSet').hidden = !open; if (open) { draft = S.parts.map(p => ({ ...p })); renderPartRows(); } });
+$('#partRows').addEventListener('input', e => { const r = e.target.closest('.prow'); if (r) draft[+r.dataset.i][e.target.dataset.k] = e.target.value; });
+$('#partRows').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { draft.splice(+b.dataset.del, 1); renderPartRows(); } });
+$('#partAdd').addEventListener('click', () => { draft.push({ name:'', start:'12:00' }); renderPartRows(); });
+$('#partSave').addEventListener('click', async () => {
+  const list = draft.map(p => ({ ...p, name:String(p.name).trim(), start:p.start })).filter(p => p.start);
+  if (!list.length || list.some(p => !p.name)) return alertMsg('時間帯の名前と開始時刻を入れてください。');
+  if (new Set(list.map(p => toMin(p.start))).size !== list.length) return alertMsg('開始時刻が同じ時間帯があります。');
+  S.parts = list; store.set('mo_dayparts', list); S.part = 'all'; savePrefs();
+  $('#partSet').hidden = true; tagParts(S.lines); render();
+  if (MODE === 'fb') { try { await (await FBP).saveSettings({ dayparts:list }); } catch (er) {} }
+});
+function alertMsg(t){ let p = $('#partSet').querySelector('.perr'); if (!p) { p = document.createElement('p'); p.className = 'perr'; p.style.cssText = 'color:var(--alert);font-weight:700'; $('#partSet').appendChild(p); } p.textContent = t; }
 $('#groups').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (!b) return; S.group = b.dataset.g; render(); });
 $('#metric').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; S.metric = b.dataset.m; savePrefs(); render(); });
 $('#rank').addEventListener('click', e => { const b = e.target.closest('[data-sort]'); if (!b) return; S.metric = b.dataset.sort; savePrefs(); render(); });
@@ -589,7 +658,7 @@ $('#csv').addEventListener('click', () => {
       A.tot.qty ? (it.qty / A.tot.qty * 100).toFixed(1) : 0, it.sales, A.tot.sales ? (it.sales / A.tot.sales * 100).toFixed(1) : 0, it.abc]));
   const blob = new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type:'text/csv' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `商品分析_${ymd(S.range[0])}_${ymd(S.range[1] - 1)}.csv`;
+  a.href = URL.createObjectURL(blob); a.download = `商品分析_${S.part === 'all' ? '' : S.parts[S.part].name + '_'}${ymd(S.range[0])}_${ymd(S.range[1] - 1)}.csv`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
@@ -607,7 +676,8 @@ renderFilters();
 if (MODE === 'fb') {
   let started = false;
   FBP.then(fb => fb.watchStaff(u => {
-    if (u) { $('#gate').hidden = true; if (!started) { started = true; load(); } }
+    if (u) { $('#gate').hidden = true; if (!started) { started = true;
+      fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) { S.parts = st.dayparts; store.set('mo_dayparts', st.dayparts); } }).catch(() => {}).finally(() => load()); } }
     else { $('#gateErr').hidden = true; $('#gate').hidden = false; $('#em').focus(); }
   })).catch(() => { $('#stat').className = 'stat off'; $('#stat').textContent = '読み込めませんでした。fb.js がGitHubにあるか確認してください'; });
 } else load();
