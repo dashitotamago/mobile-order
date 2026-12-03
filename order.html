@@ -14,7 +14,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js');
+  add('modulepreload', 'fb.js?v=1203a');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -291,7 +291,7 @@ const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名�
 /* 保存先: Firebaseが設定されていればFirebase、なければGAS、どちらもなければデモ */
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -675,8 +675,13 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', t
 
 /* ===== 起動 ===== */
 const MENU_CACHE = 'mo_menu_cache';
+const SHOP_CACHE = 'mo_shop_cache';
+function setShop(name){ const n = name || CFG.SHOP_NAME; $('#shopName').textContent = n; document.title = n + ' | ご注文'; }
 function applyMenu(list){
-  const menu = list.filter(m => !m.hidden).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' })), sig = JSON.stringify(menu);
+  /* 今の営業(昼・夜)の商品だけを出す。店名も営業ごとに切り替える */
+  const mode = typeof list.mode === 'number' ? list.mode : null;
+  if ('shop' in list) { setShop(list.shop); store.set(SHOP_CACHE, list.shop || ''); }
+  const menu = list.filter(m => !m.hidden && (mode == null || !Array.isArray(m.parts) || !m.parts.length || m.parts.includes(mode))).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' })), sig = JSON.stringify(menu);
   if (sig === S.sig) return;
   S.sig = sig; S.menu = menu; store.set(MENU_CACHE, menu);
   if (S.view === 'item' || S.view === 'cart') { S.dirty = true; renderCartbar(); return; }   /* 操作中は画面を差し替えない */
@@ -691,7 +696,7 @@ async function loadMenu(showLoading){
 }
 /* 前回のメニューを先に出して、すぐ操作できるようにする(最新は届きしだい差し替え) */
 (() => { const c = store.get(MENU_CACHE, null); if (!DEMO && Array.isArray(c) && c.length) applyMenu(c); })();
-$('#shopName').textContent = CFG.SHOP_NAME; document.title = CFG.SHOP_NAME + ' | ご注文';
+setShop(store.get(SHOP_CACHE, ''));
 if (TABLE && MODE !== 'fb') { $('#tableChip').hidden = false; $('#tableChip').textContent = '卓 ' + TABLE; }
 $('#noTable').hidden = !!TABLE; $('#demoNote').hidden = !DEMO;
 
