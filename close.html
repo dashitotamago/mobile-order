@@ -201,7 +201,7 @@ async function loadAll(){
   } catch (e) { C.shiftOk = false; }
   if (!Array.isArray(C.f.staffHours)) C.f.staffHours = [];
   if (C.f.wage == null || C.f.wage === '') C.f.wage = C.wage || '';   /* 平均時給は、前回保存した値を使う */
-  C.loaded = true; render();
+  C.dirty = false; C.loaded = true; render();
 }
 /* 期間内に会計済になったお会計を、会計ごとにまとめる */
 function groupPays(lines, pays, from, to){
@@ -342,6 +342,12 @@ function sLabor(r){
   return `<div class="row dash"><span class="lab">人件費(平均時給 ${n2(r.wage)}円 × ${r2(r.hours)}h)</span><b>${yen(r.labor)}</b></div>
     <div class="row dash"><span class="lab">人件費率(税抜売上比)</span><b>${r.laborRate.toFixed(1)}%</b></div>`;
 }
+/* 報告文は、締めを保存してからコピーできる(保存後に内容を変えたら、もう一度保存するまで隠す) */
+const canCopy = () => !!(C.saved && C.saved.savedAt) && !C.dirty;
+function sReport(r){
+  if (!canCopy()) return `<div class="warn" style="margin:0">${C.saved ? '保存した後に内容が変わりました。もう一度保存すると、報告文をコピーできます。' : '締めを保存すると、ここに報告文が出てコピーできるようになります。'}</div>`;
+  return `<button class="btn4" data-act="copy" style="margin-bottom:10px">報告文をコピー</button><div class="text">${esc(reportText(r))}</div>`;
+}
 function sMiss(r){ const m = missing(r); return m.length ? `<div class="warn">保存するには次が必要です:${m.join('、')}</div>` : ''; }
 
 function render(){
@@ -380,13 +386,13 @@ function render(){
       <div class="sub" style="margin-top:8px">特記事項</div><textarea class="in l" style="height:60px;margin-top:4px" placeholder="メモ" data-set="note">${esc(f.note || '')}</textarea></div>
     <div id="s-miss">${sMiss(r)}</div>
     <button class="btn1" id="s-save" style="font-size:18px;padding:18px" ${missing(r).length || C.saving ? 'disabled' : ''} data-act="save">${C.saving ? '保存中…' : C.saved ? '✓ 保存済み(もう一度保存する)' : `${esc(partName(C.part))}締めを保存`}</button>
-    <div class="card" style="margin-top:14px"><h2>LINE報告用テキスト <span>コピーしてLINEに貼り付け</span></h2><button class="btn4" data-act="copy" style="margin-bottom:10px">報告文をコピー</button><div class="text" id="s-text">${esc(reportText(r))}</div></div>`;
+    <div class="card" style="margin-top:14px"><h2>LINE報告用テキスト <span>保存するとコピーできます</span></h2><div id="s-report">${sReport(r)}</div></div>`;
 }
 /* 入力中は画面全体を作り直さず、計算結果の部分だけ更新する */
 function refresh(){
   if (!C.loaded) return;
   const r = calc(), set = (id, h) => { const e = $(id); if (e) e.innerHTML = h; };
-  set('s-sales', sSales(r)); set('s-prod', sProd(r)); set('s-bd', sBd(r)); set('s-diff', sDiff(r)); set('s-cum', sCum(r)); set('s-exch', sExch(r)); set('s-labor', sLabor(r)); set('s-miss', sMiss(r)); set('s-text', esc(reportText(r)));
+  set('s-sales', sSales(r)); set('s-prod', sProd(r)); set('s-bd', sBd(r)); set('s-diff', sDiff(r)); set('s-cum', sCum(r)); set('s-exch', sExch(r)); set('s-labor', sLabor(r)); set('s-miss', sMiss(r)); set('s-report', sReport(r));
   set('tb', yen(r.bank)); set('tr', yen(r.rest)); set('s-over', r.over + '件');
   const sb = $('s-save'); if (sb) { sb.disabled = missing(r).length > 0 || C.saving; sb.textContent = C.saving ? '保存中…' : C.saved ? '✓ 保存済み(もう一度保存する)' : `${partName(C.part)}締めを保存`; }
 }
@@ -394,24 +400,24 @@ function refresh(){
 /* ===== 操作 ===== */
 $('app').addEventListener('input', e => {
   const t = e.target;
-  if (t.dataset.set) { C.f[t.dataset.set] = t.value; refresh(); }
-  else if (t.dataset.staff != null) { C.f.staffHours[+t.dataset.staff][t.dataset.k] = t.value; refresh(); }
+  if (t.dataset.set) { C.f[t.dataset.set] = t.value; C.dirty = true; refresh(); }
+  else if (t.dataset.staff != null) { C.f.staffHours[+t.dataset.staff][t.dataset.k] = t.value; C.dirty = true; refresh(); }
 });
 $('app').addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.act === 'date' && t.value) { C.day = t.value; loadAll().catch(loadErr); }
-  else if (t.dataset.staff != null) { C.f.staffHours[+t.dataset.staff][t.dataset.k] = t.value; refresh(); }
+  else if (t.dataset.staff != null) { C.f.staffHours[+t.dataset.staff][t.dataset.k] = t.value; C.dirty = true; refresh(); }
 });
 $('app').addEventListener('click', e => {
-  const tog = e.target.closest('[data-tog]'); if (tog) { C.f[tog.dataset.tog] = !C.f[tog.dataset.tog]; return refresh(); }
+  const tog = e.target.closest('[data-tog]'); if (tog) { C.f[tog.dataset.tog] = !C.f[tog.dataset.tog]; if (tog.dataset.tog !== 'resetOpen') C.dirty = true; return refresh(); }
   const p = e.target.closest('[data-part]'); if (p) { C.part = +p.dataset.part; return loadAll().catch(loadErr); }
-  const sd = e.target.closest('[data-staffdel]'); if (sd) { C.f.staffHours.splice(+sd.dataset.staffdel, 1); $('s-staff').innerHTML = sStaff(); return refresh(); }
+  const sd = e.target.closest('[data-staffdel]'); if (sd) { C.f.staffHours.splice(+sd.dataset.staffdel, 1); C.dirty = true; $('s-staff').innerHTML = sStaff(); return refresh(); }
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
   if (act === 'staffAdd') { C.f.staffHours.push({ name:'', hours:'' }); $('s-staff').innerHTML = sStaff(); }
-  else if (act === 'reset') { C.f.deposited = true; C.f.resetOpen = false; refresh(); }
-  else if (act === 'undoReset') { C.f.deposited = false; RESET_CHECKS.forEach((_, i) => { C.f['rc' + i] = false; }); refresh(); }
-  else if (act === 'copy') copyText(reportText(calc()));
+  else if (act === 'reset') { C.f.deposited = true; C.f.resetOpen = false; C.dirty = true; refresh(); }
+  else if (act === 'undoReset') { C.f.deposited = false; RESET_CHECKS.forEach((_, i) => { C.f['rc' + i] = false; }); C.dirty = true; refresh(); }
+  else if (act === 'copy') { if (canCopy()) copyText(reportText(calc())); }
   else if (act === 'sheet') openSheet();
   else if (act === 'save') save();
 });
