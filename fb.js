@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1203b';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1203c';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -338,6 +338,25 @@ async function recordPayment(payId, d) {
   return { ok: true };
 }
 async function deletePayment(payId) { if (payId) await timeout(F.deleteDoc(F.doc(PAYMENTS, payId))); return { ok: true }; }
+/* ---------- レジ締め ---------- */
+/* closes/{営業日}_{時間帯番号}:1回の締めの内容。cumResets:累計銀行入金をリセットした記録 */
+const CLOSES = F.collection(db, 'closes'), RESETS = F.collection(db, 'cumResets');
+const tsOut = x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v && typeof v.toMillis === 'function' ? v.toMillis() : v]));
+async function getCloses(fromDay, toDayExclusive) {
+  const s = await timeout(F.getDocs(F.query(CLOSES, F.where('day', '>=', fromDay), F.where('day', '<', toDayExclusive))), 30000);
+  return s.docs.map(d => ({ id: d.id, ...tsOut(d.data()) }));
+}
+async function saveClose(id, d) {
+  await timeout(F.setDoc(F.doc(CLOSES, id), { ...d, savedAt: F.serverTimestamp(), by: staffEmail() }));
+  return { ok: true };
+}
+async function getCumResets() {
+  const s = await timeout(F.getDocs(RESETS), 30000);
+  return s.docs.map(d => ({ id: d.id, ...tsOut(d.data()) })).sort((a, b) => (a.at || 0) - (b.at || 0));
+}
+async function addCumReset(d) { const id = rid(); await timeout(F.setDoc(F.doc(RESETS, id), { ...d, at: F.serverTimestamp(), by: staffEmail() })); return { ok: true, id }; }
+async function deleteCumReset(id) { await timeout(F.deleteDoc(F.doc(RESETS, id))); return { ok: true }; }
+
 async function getPayments(from, to) {
   const s = await timeout(F.getDocs(F.query(PAYMENTS, F.where('at', '>=', F.Timestamp.fromMillis(from)), F.where('at', '<', F.Timestamp.fromMillis(to)))), 30000);
   return s.docs.map(d => { const x = d.data(); return { ...x, at: x.at ? ms(x.at) : 0 }; });
@@ -357,7 +376,7 @@ function watchOnline(cb) {
   addEventListener('online', f); addEventListener('offline', f); f();
 }
 
-export { VER, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
+export { VER, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
   watchTable, watchTables, addTable, deleteTable, renameTable, openTable, closeTable, newSession, watchKitchen, watchHall, setCooked,
   staffOrder, getSettings, saveSettings, setSold,
   signInLine, myUid, isLineUser, getCustomer, createCustomer, updateProfile, recordOrder, watchCustomers, customerLines,
