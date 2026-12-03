@@ -175,6 +175,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 .hsum small{font-size:12px;color:var(--mute)}
 .pm{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:4px;font-style:normal;font-size:12px;font-weight:800;background:#3a3631;color:#e9e3d7}
 .pm.card{background:#22344a;color:#cfe3ff}
+.pm.paypay{background:#4a2226;color:#ffd0d6}
 .hrow .am{font-weight:900;font-size:17px}
 .hrow button{min-height:42px;padding:0 14px;border-radius:9px;background:var(--chip);font-weight:700;font-size:14px}
 /* 紙の中身(画面のプレビューと印刷で共通) */
@@ -219,7 +220,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 @media (min-width:820px){.pay2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .plabel{font-size:14px;font-weight:700;color:var(--mute)}
 .pdue{font-size:44px;font-weight:900;letter-spacing:.01em;margin:2px 0 14px}
-.pmeth{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.pmeth{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px}
 .pmeth button{min-height:60px;border-radius:12px;background:var(--chip);font-size:19px;font-weight:900;color:#d9d3c7}
 .pmeth button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .pbox{display:flex;align-items:baseline;justify-content:space-between;padding:14px 16px;border-radius:12px;background:var(--panel);margin-bottom:8px}
@@ -248,6 +249,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   <p class="count">未会計<b id="nTables">0</b>卓 / 合計<b id="nSum">0円</b></p>
   <button class="modebtn" id="modeBtn" hidden>営業 <b id="modeName">-</b></button>
   <button class="tbtn" id="histBtn">会計履歴・領収書</button>
+  <a class="tbtn" id="closeLink" href="close.html" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit">レジ締め</a>
   <button class="tbtn" id="guideBtn" hidden>卓の案内 <span id="openCount"></span></button>
   <button class="tbtn" id="soldBtn" hidden>売切の設定</button>
   <button class="addbtn" id="entryBtn" hidden>＋ 注文・席料を入力</button>
@@ -326,7 +328,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
       <div class="pleft">
         <p class="plabel">お会計(税込)</p>
         <p class="pdue" id="payDue">0円</p>
-        <div class="pmeth" id="payMethods" role="group" aria-label="支払方法"><button data-method="cash" aria-pressed="true">現金</button><button data-method="card" aria-pressed="false">クレジット</button></div>
+        <div class="pmeth" id="payMethods" role="group" aria-label="支払方法"><button data-method="cash" aria-pressed="true">現金</button><button data-method="card" aria-pressed="false">クレジット</button><button data-method="paypay" aria-pressed="false">PayPay</button></div>
         <div id="payCash">
           <div class="pbox"><span>お預り</span><b id="payRecv">0円</b></div>
           <div class="pbox chg" id="payChangeBox"><span>お釣り</span><b id="payChange">-</b></div>
@@ -549,7 +551,7 @@ async function pay(method){
     S.lastPaid = { table:t.table, lines:t.lines, at:Date.now(), no:String(res.stamp || ''), method:method.method, received:method.received };
     S.tables = S.tables.filter(x => x.table !== t.table); S.sel = null; render();
     closePay();
-    snack(`卓${t.table} を会計済にしました(${method.method === 'cash' ? `現金 ${yen(incl(t.total))}・お釣り ${yen(method.change)}` : `クレジット ${yen(incl(t.total))}`})${res.payWarn ? '。' + res.payWarn : ''}`, true);
+    snack(`卓${t.table} を会計済にしました(${method.method === 'cash' ? `現金 ${yen(incl(t.total))}・お釣り ${yen(method.change)}` : `${PAY_LABEL[method.method]} ${yen(incl(t.total))}`})${res.payWarn ? '。' + res.payWarn : ''}`, true);
     return true;
   } catch (e) { S.paying = false; render(); snack('会計済にできませんでした。通信状況を確認して、もう一度押してください。'); }
   renderPay();
@@ -557,7 +559,7 @@ async function pay(method){
 
 /* ===== お会計(支払方法の選択と、現金のときの電卓) ===== */
 const PY = { method:'cash', recv:'' };
-const PAY_LABEL = { cash:'現金', card:'クレジット' };
+const PAY_LABEL = { cash:'現金', card:'クレジット', paypay:'PayPay' };
 function openPay(){
   const t = S.tables.find(x => x.table === S.sel); if (!t) return;
   PY.method = 'cash'; PY.recv = '';
@@ -571,13 +573,14 @@ function renderPay(){
   $('#payTable').textContent = `卓 ${t.table}`;
   $('#payDue').textContent = yen(due);
   document.querySelectorAll('#payMethods button').forEach(b => b.setAttribute('aria-pressed', b.dataset.method === PY.method));
-  $('#payCash').hidden = PY.method !== 'cash'; $('#payCard').hidden = PY.method !== 'card';
+  $('#payCash').hidden = PY.method !== 'cash'; $('#payCard').hidden = PY.method === 'cash';
+  $('#payCard').textContent = PY.method === 'paypay' ? 'PayPayの支払い完了を確認してから、下のボタンを押してください。' : 'カード端末で決済が終わってから、下のボタンを押してください。';
   $('#payRecv').textContent = recv ? yen(recv) : '0円';
   $('#payChange').textContent = PY.recv === '' ? '-' : change >= 0 ? yen(change) : `あと ${yen(-change)}`;
   $('#payChangeBox').classList.toggle('short', PY.recv !== '' && change < 0);
-  const ok = PY.method === 'card' || (PY.recv !== '' && change >= 0);
+  const ok = PY.method !== 'cash' || (PY.recv !== '' && change >= 0);
   $('#payGo').disabled = !ok || S.paying;
-  $('#payGo').textContent = S.paying ? '処理中…' : PY.method === 'cash' ? (ok ? `会計済にする(お釣り ${yen(change)})` : 'お預り金額を入れてください') : 'クレジットで会計済にする';
+  $('#payGo').textContent = S.paying ? '処理中…' : PY.method === 'cash' ? (ok ? `会計済にする(お釣り ${yen(change)})` : 'お預り金額を入れてください') : `${PAY_LABEL[PY.method]}で会計済にする`;
 }
 function keyIn(k){
   if (k === 'C') PY.recv = '';
@@ -594,7 +597,7 @@ $('#paySheet').addEventListener('click', e => {
   if (e.target.closest('#payGo')) {
     const t = S.tables.find(x => x.table === S.sel); if (!t) return;
     const due = incl(t.total), recv = Number(PY.recv) || 0;
-    pay(PY.method === 'cash' ? { method:'cash', amount:due, received:recv, change:recv - due } : { method:'card', amount:due, received:0, change:0 });
+    pay(PY.method === 'cash' ? { method:'cash', amount:due, received:recv, change:recv - due } : { method:PY.method, amount:due, received:0, change:0 });
   }
 });
 document.addEventListener('keydown', e => {   /* キーボードでも打てる */
@@ -658,7 +661,7 @@ function rcHtml(){
     <div class="ln sub"><span>(${rate}%対象 ¥${total.toLocaleString('ja-JP')})</span><span></span></div>
     <div class="ln"><span>消費税(${rate}%)</span><span>¥${tax.toLocaleString('ja-JP')}</span></div>` : ''}
     <div class="ln big"><span>合計</span><span>¥${sum.toLocaleString('ja-JP')}</span></div>
-    ${r.method === 'card' ? '<div class="ln"><span>お支払い</span><span>クレジット</span></div>' : r.method === 'cash' && !paid ? '<div class="ln"><span>お支払い</span><span>現金</span></div>' : ''}
+    ${r.method === 'card' || r.method === 'paypay' ? `<div class="ln"><span>お支払い</span><span>${PAY_LABEL[r.method]}</span></div>` : r.method === 'cash' && !paid ? '<div class="ln"><span>お支払い</span><span>現金</span></div>' : ''}
     ${paid ? `<div class="ln"><span>お預り</span><span>¥${paid.toLocaleString('ja-JP')}</span></div><div class="ln"><span>お釣り</span><span>¥${Math.max(paid - sum, 0).toLocaleString('ja-JP')}</span></div>` : ''}
     <hr><div class="c sub">ご来店ありがとうございました</div>
   </div>`;
@@ -729,10 +732,11 @@ async function loadHist(){
   pays.sort((a, b) => b.at - a.at); S.hist = pays;
   /* 支払方法ごとの合計(レジ締めの確認用) */
   const sumOf = list => list.reduce((a, p) => a + incl(p.lines.reduce((x, l) => x + l.price * l.qty, 0)), 0);
-  const cash = pays.filter(p => p.method === 'cash'), card = pays.filter(p => p.method === 'card'), unk = pays.filter(p => !p.method);
+  const cash = pays.filter(p => p.method === 'cash'), card = pays.filter(p => p.method === 'card'), pp = pays.filter(p => p.method === 'paypay'), unk = pays.filter(p => !p.method);
   $('#hSum').innerHTML = pays.length ? `<div><span>合計</span><b>${yen(sumOf(pays))}</b><small>${pays.length}組</small></div>
     <div><span>現金</span><b>${yen(sumOf(cash))}</b><small>${cash.length}組</small></div>
     <div><span>クレジット</span><b>${yen(sumOf(card))}</b><small>${card.length}組</small></div>
+    <div><span>PayPay</span><b>${yen(sumOf(pp))}</b><small>${pp.length}組</small></div>
     ${unk.length ? `<div><span>支払方法なし</span><b>${yen(sumOf(unk))}</b><small>${unk.length}組</small></div>` : ''}` : '';
   $('#hList').innerHTML = pays.length ? pays.map((p, i) => `<div class="hrow"><span class="hm">${hms(p.at)}</span>
       <span class="tb"><b>卓 ${esc(p.table)}</b>${p.lines.reduce((a, l) => a + l.qty, 0)}品${p.method ? `<em class="pm ${p.method}">${PAY_LABEL[p.method] || p.method}</em>` : ''}</span>
