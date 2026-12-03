@@ -229,8 +229,7 @@ td.rk{color:var(--mute);width:2.5em}
 
   <section class="card" id="timeCard">
     <div class="thead"><h2>提供時間</h2>
-      <label class="target">目標
-        <select id="target" aria-label="提供時間の目標(分)"></select>分以内</label></div>
+      <div class="target">目標 フード<select id="tFood" aria-label="フードの提供時間の目標(分)"></select>分・ドリンク<select id="tDrink" aria-label="ドリンクの提供時間の目標(分)"></select>分以内</div></div>
     <p class="note" id="timeNote"></p>
     <div class="body" id="times"></div>
   </section>
@@ -315,15 +314,17 @@ function rangeOf(key){
 
 /* ===== 状態 ===== */
 const PARTS0 = [{ name:'昼', start:'10:00' }, { name:'夜', start:'16:00' }];
-const S = { part:'all', parts:PARTS0, period:'month', group:'all', metric:'qty', late:Number(CFG.LATE_MIN) || 20, menu:[], lines:[], range:null, cache:new Map(), loading:false, sortKey:null };
+const S = { part:'all', parts:PARTS0, period:'month', group:'all', metric:'qty', tFood:10, tDrink:5, menu:[], lines:[], range:null, cache:new Map(), loading:false, sortKey:null };
 const mem = {};
 const store = {
   get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return k in mem ? mem[k] : d; } },
   set(k, v){ mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
-(() => { const p = store.get('mo_an_prefs', null); if (p) { S.period = p.period || S.period; S.metric = p.metric || S.metric; S.late = Number(p.late) || S.late; S.part = p.part ?? 'all'; } })();
+(() => { const p = store.get('mo_an_prefs', null); if (p) { S.period = p.period || S.period; S.metric = p.metric || S.metric; S.part = p.part ?? 'all'; } })();
 S.parts = store.get('mo_dayparts', PARTS0);
-const savePrefs = () => store.set('mo_an_prefs', { period:S.period, metric:S.metric, late:S.late, part:S.part });
+const savePrefs = () => store.set('mo_an_prefs', { period:S.period, metric:S.metric, part:S.part });
+(() => { const t = store.get('mo_serve_target', null); if (t) { S.tFood = Number(t.food) || S.tFood; S.tDrink = Number(t.drink) || S.tDrink; } })();
+const isDrinkM = m => /ドリンク|drink/i.test((m && m.group) || '');
 
 /* ===== 昼・夜(営業時間帯)の振り分け =====
    来店(会計の区切り)ごとに、最初の注文の時刻で時間帯を決める */
@@ -461,12 +462,14 @@ function aggregate(){
   const groupOrder = [...new Set(S.menu.map(m => m.group || 'その他'))];
   /* 提供時間(分)。調理済・提供済の時刻が記録されている商品だけで計算する */
   const dur = (a, b) => a && b && b >= a ? (b - a) / 60000 : null;
-  const tl = lines.map(l => ({ l, c:dur(l.at, l.cookedAt), s:dur(l.cookedAt, l.servedAt), t:dur(l.at, l.servedAt) }));
+  /* 「提供時間の計測から外す」商品は除く。目標はドリンクとフードで分ける */
+  const timedLines = lines.filter(l => !(info.get(String(l.id)) || {}).noTime);
+  const tl = timedLines.map(l => ({ l, c:dur(l.at, l.cookedAt), s:dur(l.cookedAt, l.servedAt), t:dur(l.at, l.servedAt), goal:isDrinkM(info.get(String(l.id))) ? S.tDrink : S.tFood }));
   const stat = arr => { const v = arr.filter(x => x !== null).sort((a, b) => a - b); if (!v.length) return null;
     return { n:v.length, avg:v.reduce((a, x) => a + x, 0) / v.length, med:v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2 }; };
-  const late = S.late, totals = tl.filter(x => x.t !== null);
-  const time = { c:stat(tl.map(x => x.c)), s:stat(tl.map(x => x.s)), t:stat(tl.map(x => x.t)), late,
-    within:totals.length ? totals.filter(x => x.t <= late).length / totals.length : null };
+  const totals = tl.filter(x => x.t !== null);
+  const time = { c:stat(tl.map(x => x.c)), s:stat(tl.map(x => x.s)), t:stat(tl.map(x => x.t)), excluded:lines.length - timedLines.length,
+    within:totals.length ? totals.filter(x => x.t <= x.goal).length / totals.length : null, over:totals.filter(x => x.t > x.goal).length };
   const byItem = new Map();
   tl.forEach(x => { const k = String(x.l.id); const o = byItem.get(k) || { name:x.l.name, c:[], s:[], t:[] }; o.c.push(x.c); o.s.push(x.s); o.t.push(x.t); byItem.set(k, o); });
   time.items = [...byItem.values()].map(o => ({ name:o.name, c:stat(o.c), s:stat(o.s), t:stat(o.t) })).filter(o => o.t || o.c).sort((a, b) => ((b.t || b.c).avg) - ((a.t || a.c).avg));
@@ -559,11 +562,11 @@ function render(){
 
   /* 提供時間 */
   const tm = A.time, mn = v => v === null || v === undefined ? '-' : v < 10 ? v.toFixed(1) + '分' : Math.round(v) + '分';
-  $('#timeNote').textContent = tm.t || tm.c ? `厨房の「調理済」、ホールの「提供済」を押した時刻から計算しています(${n0((tm.t || tm.c).n)}品分)。中央値は、ばらつきに左右されにくい真ん中の値です。` : '';
+  $('#timeNote').textContent = tm.t || tm.c ? `厨房の「調理済」、ホールの「提供済」を押した時刻から計算しています(${n0((tm.t || tm.c).n)}品分)。中央値は、ばらつきに左右されにくい真ん中の値です。${tm.excluded ? `「提供時間の計測から外す」にした商品(${n0(tm.excluded)}件)は入れていません。` : ''}` : '';
   const tile = (label, st, extra) => `<div class="ttile"><p>${label}</p><b class="num">${st ? mn(st.avg) : '-'}</b><small>${st ? '中央値 ' + mn(st.med) : '記録なし'}${extra || ''}</small></div>`;
   $('#times').innerHTML = tm.t || tm.c ? `<div class="ttiles">
       ${tile('注文 → 調理済(平均)', tm.c)}${tile('調理済 → 提供(平均)', tm.s)}${tile('注文 → 提供(平均)', tm.t)}
-      <div class="ttile"><p>目標(${tm.late}分以内)に提供</p><b class="num">${tm.within === null ? '-' : (tm.within * 100).toFixed(0) + '%'}</b><small>注文から提供までが${tm.late}分以内の割合</small></div></div>`
+      <div class="ttile"><p>目標以内に提供</p><b class="num">${tm.within === null ? '-' : (tm.within * 100).toFixed(0) + '%'}</b><small>フード${S.tFood}分・ドリンク${S.tDrink}分以内の割合(オーバー${n0(tm.over)}品)</small></div></div>`
     : '<p class="empty">この期間は提供時間の記録がありません。厨房画面の「調理済」とホール画面の「提供済」を押すと記録されます。</p>';
   $('#timeItems').innerHTML = tm.items.length ? `<table><thead><tr><th class="l">商品</th><th>件数</th><th>注文→調理済</th><th>調理済→提供</th><th>注文→提供</th></tr></thead>
       <tbody>${tm.items.map(o => `<tr><td class="l nm" title="${esc(o.name)}">${esc(o.name)}</td><td class="num">${n0((o.t || o.c).n)}</td>
@@ -639,13 +642,18 @@ $('#groups').addEventListener('click', e => { const b = e.target.closest('[data-
 $('#metric').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; S.metric = b.dataset.m; savePrefs(); render(); });
 $('#rank').addEventListener('click', e => { const b = e.target.closest('[data-sort]'); if (!b) return; S.metric = b.dataset.sort; savePrefs(); render(); });
 $('#reload').addEventListener('click', () => load(true));
-/* 提供時間の目標(何分以内に提供できたか)。端末ごとに覚える */
-(() => {
-  const opts = [3, 5, 7, 10, 12, 15, 20, 25, 30, 40, 45, 60];
-  if (!opts.includes(S.late)) opts.push(S.late), opts.sort((a, b) => a - b);
-  $('#target').innerHTML = opts.map(m => `<option value="${m}"${m === S.late ? ' selected' : ''}>${m}</option>`).join('');
-  $('#target').addEventListener('change', e => { S.late = Number(e.target.value); savePrefs(); render(); });
-})();
+/* 提供時間の目標(フード・ドリンク別)。お店の全端末とレジ締めで共通 */
+function renderTargets(){
+  const opts = [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30];
+  const sel = v => [...new Set([...opts, v])].sort((a, b) => a - b).map(m => `<option value="${m}"${m === v ? ' selected' : ''}>${m}</option>`).join('');
+  $('#tFood').innerHTML = sel(S.tFood); $('#tDrink').innerHTML = sel(S.tDrink);
+}
+renderTargets();
+['#tFood', '#tDrink'].forEach(id => $(id).addEventListener('change', async () => {
+  S.tFood = Number($('#tFood').value); S.tDrink = Number($('#tDrink').value);
+  store.set('mo_serve_target', { food:S.tFood, drink:S.tDrink }); render();
+  if (MODE === 'fb') { try { await (await FBP).saveSettings({ serveTarget:{ food:S.tFood, drink:S.tDrink } }); } catch (er) {} }
+}));
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (A) render(); }, 200); });
 
 /* CSV(Excelでそのまま開けるように先頭にBOMを付ける) */
@@ -677,7 +685,8 @@ if (MODE === 'fb') {
   let started = false;
   FBP.then(fb => fb.watchStaff(u => {
     if (u) { $('#gate').hidden = true; if (!started) { started = true;
-      fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) { S.parts = st.dayparts; store.set('mo_dayparts', st.dayparts); } }).catch(() => {}).finally(() => load()); } }
+      fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) { S.parts = st.dayparts; store.set('mo_dayparts', st.dayparts); }
+        if (st.serveTarget) { S.tFood = Number(st.serveTarget.food) || S.tFood; S.tDrink = Number(st.serveTarget.drink) || S.tDrink; store.set('mo_serve_target', { food:S.tFood, drink:S.tDrink }); renderTargets(); } }).catch(() => {}).finally(() => load()); } }
     else { $('#gateErr').hidden = true; $('#gate').hidden = false; $('#em').focus(); }
   })).catch(() => { $('#stat').className = 'stat off'; $('#stat').textContent = '読み込めませんでした。fb.js がGitHubにあるか確認してください'; });
 } else load();
