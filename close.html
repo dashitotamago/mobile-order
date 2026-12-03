@@ -461,7 +461,13 @@ $('modal').addEventListener('click', async e => {
 });
 function openModal(h){ $('modalBody').innerHTML = h; $('modal').hidden = false; }
 function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3800); }
-function loadErr(e){ console.error(e); $('app').innerHTML = `<a class="back" href="cashier.html">‹ 会計画面に戻る</a><p class="warn" style="padding:30px 0">読み込めませんでした。${/permission/i.test(String(e && (e.code || e.message))) ? 'Firestoreのルールを更新してください(closes・cumResets・payments)。' : '通信状況を確認して、画面を読み込み直してください。'}</p>`; }
+function loadErr(e){
+  console.error(e);
+  const m = String(e && (e.code || e.message) || e), old = C.fb && typeof C.fb.getCloses !== 'function';
+  const why = old ? 'GitHubの fb.js が古いままです。最新の fb.js をアップロードしてください。'
+    : /permission/i.test(m) ? 'Firestoreのルールを更新してください(closes・cumResets・payments)。' : '通信状況を確認して、画面を読み込み直してください。';
+  $('app').innerHTML = `<a class="back" href="cashier.html">‹ 会計画面に戻る</a><p class="warn" style="padding:30px 0">読み込めませんでした。${why}<br><span class="sub">(${esc(m.slice(0, 120))} / v${esc(C.fb && C.fb.VER || '?')})</span></p>`;
+}
 
 /* 未保存の締めは、ほかの端末で入った会計も自動で反映する(入力中は触らない) */
 setInterval(async () => {
