@@ -52,6 +52,8 @@ button.danger.armed{background:#b3261e;color:#fff;border-color:#b3261e}
   .cards{grid-template-columns:repeat(3,1fr);gap:8mm}
 }
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
+.card .url{font-size:11px;color:#888;word-break:break-all;margin-top:6px;font-family:monospace}
+@media print{.card .url{display:none}}
 </style>
 </head>
 <body>
@@ -104,7 +106,7 @@ button.danger.armed{background:#b3261e;color:#fff;border-color:#b3261e}
 <script>
 const CFG = Object.assign({ SHOP_NAME:'お店の名前', FIREBASE:null, LIFF_ID:'' }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : 'old';
-const FBP = MODE === 'fb' ? import('./fb.js') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
 const $ = s => document.querySelector(s);
 const orderUrl = location.href.split(/[?#]/)[0].replace(/[^/]*$/, 'order.html');
 
@@ -117,7 +119,8 @@ function card(name, url, tools){
   const qr = document.createElement('div'); qr.className = 'qr';
   const how = document.createElement('p'); how.className = 'how'; how.textContent = 'スマートフォンで読み取ってご注文ください';
   const no = document.createElement('p'); no.className = 'no'; no.append('卓'); const b = document.createElement('b'); b.textContent = name; no.append(b);
-  c.append(shop, qr, how, no);
+  const u = document.createElement('p'); u.className = 'url'; u.textContent = url;   /* 画面確認用(印刷には出ない) */
+  c.append(shop, qr, how, no, u);
   if (tools) c.append(tools);
   if (window.QRCode) new QRCode(qr, { text:url, width:360, height:360, correctLevel:QRCode.CorrectLevel.M });
   else qr.textContent = 'QRコードを作れませんでした。通信状況を確認して読み込み直してください。';
