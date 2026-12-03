@@ -297,7 +297,8 @@
     if (started) return; started = true;
     const fb = await fbp;
     fb.watchTables(list => { E.tables = list; renderEntry(); renderGuide(); tablesCbs.forEach(cb => cb(list)); });
-    fb.watchMenu(list => { E.menuAll = list; E.menu = list.filter(m => !m.hidden); renderEntry(); renderSold(); });
+    /* 今の営業(昼・夜)の商品だけを出す */
+    fb.watchMenu(list => { const cur = list.filter(m => fb.inMode(m, list.mode)); E.menuAll = cur; E.menu = cur.filter(m => !m.hidden); renderEntry(); renderSold(); });
     fb.getSettings().then(st => { if (st.seatFee != null) E.settingsPrice = Number(st.seatFee); }).catch(() => {});
   }
   window.StaffTools = { init, openEntry, openSold, openGuide, onTables:cb => { tablesCbs.push(cb); if (E.tables.length) cb(E.tables); }, tables:() => E.tables };
