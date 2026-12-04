@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1204a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1204b';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -357,6 +357,18 @@ async function getCumResets() {
 async function addCumReset(d) { const id = rid(); await timeout(F.setDoc(F.doc(RESETS, id), { ...d, at: F.serverTimestamp(), by: staffEmail() })); return { ok: true, id }; }
 async function deleteCumReset(id) { await timeout(F.deleteDoc(F.doc(RESETS, id))); return { ok: true }; }
 
+/* LINE配信(セグメント・自動配信・配信履歴)。スタッフだけが読み書きできる */
+const toMsAll = x => { const o = { ...x }; Object.keys(o).forEach(k => { if (o[k] && typeof o[k].toMillis === 'function') o[k] = o[k].toMillis(); }); return o; };
+function watchColl(name, cb, onErr) {
+  return F.onSnapshot(F.collection(db, name), s => cb(s.docs.map(d => ({ id: d.id, ...toMsAll(d.data({ serverTimestamps: 'estimate' })) }))), e => onErr && onErr(err(e)));
+}
+async function putDoc(name, id, data) {
+  const ref = F.doc(db, name, id || Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+  await timeout(F.setDoc(ref, { ...data, updatedAt: F.serverTimestamp(), ...(id ? {} : { createdAt: F.serverTimestamp() }) }, { merge: true }));
+  return { ok: true, id: ref.id };
+}
+async function removeDoc(name, id) { await timeout(F.deleteDoc(F.doc(db, name, id))); return { ok: true }; }
+
 /* 来店翌日アンケートの回答(GASが保存する)と、送った人数 */
 async function getSurveys(from, to) {
   const s = await timeout(F.getDocs(F.query(F.collection(db, 'surveys'), F.where('at', '>=', F.Timestamp.fromMillis(from)), F.where('at', '<', F.Timestamp.fromMillis(to)))), 30000);
@@ -385,7 +397,7 @@ function watchOnline(cb) {
   addEventListener('online', f); addEventListener('offline', f); f();
 }
 
-export { VER, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
+export { VER, watchColl, putDoc, removeDoc, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
   watchTable, watchTables, addTable, deleteTable, renameTable, openTable, closeTable, newSession, watchKitchen, watchHall, setCooked,
   staffOrder, getSettings, saveSettings, setSold,
   signInLine, myUid, isLineUser, getCustomer, createCustomer, updateProfile, recordOrder, watchCustomers, customerLines,
