@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2b2827">
+<title>アンケートのお願い</title>
+<script src="config.js"></script>
+<style>
+:root{--bg:#2b2827;--card:#332f2d;--line:#47413d;--text:#f4efe8;--mute:#a59d95;--accent:#ef6c43;--grad:linear-gradient(100deg,#e08400,#ef6c43 55%,#e9284e)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;-webkit-text-size-adjust:100%;display:flex;flex-direction:column;min-height:100dvh}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.bar{height:5px;background:#5b5550}
+.bar i{display:block;height:100%;width:0;background:#fff;transition:width .25s}
+.top{display:flex;align-items:center;min-height:48px;padding:0 8px}
+.top button{width:44px;height:44px;font-size:24px;color:var(--mute)}
+.top button[hidden]{visibility:hidden;display:block}
+main{flex:1;padding:8px 20px 20px;max-width:560px;width:100%;margin:0 auto}
+.q{padding:20px 18px;border-radius:12px;background:var(--card)}
+.q h2{display:flex;gap:12px;font-size:19px;font-weight:900;line-height:1.5}
+.q h2 .no{flex:none;font-size:22px;font-weight:800;letter-spacing:.02em}
+.q h2 .no b{color:var(--accent);font-size:15px;vertical-align:top;margin-left:1px}
+.q p{margin:10px 0 0 calc(1.5em + 12px);font-size:13.5px;font-weight:700;color:#d8d1c8}
+.scale{margin-top:22px;padding:34px 18px 22px;border-radius:12px;background:var(--card)}
+.scale input{width:100%;height:36px;-webkit-appearance:none;appearance:none;background:transparent;--p:50%}
+.scale input::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--accent) var(--p),#7a4535 var(--p))}
+.scale input::-moz-range-track{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--accent) var(--p),#7a4535 var(--p))}
+.scale input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:var(--accent);margin-top:-11px;box-shadow:0 2px 6px #0007}
+.scale input::-moz-range-thumb{width:34px;height:34px;border:0;border-radius:50%;background:var(--accent)}
+.ticks{display:flex;justify-content:space-between;margin-top:14px;font-size:13px;font-weight:700;color:#7d756e}
+.ticks span{flex:1;text-align:center}.ticks span:first-child{text-align:left}.ticks span:last-child{text-align:right}
+.now{margin-top:14px;text-align:center;font-size:15px;font-weight:800;color:var(--text);min-height:1.4em}
+.opts{display:grid;gap:10px;margin-top:16px}
+.opt{display:flex;align-items:center;gap:16px;width:100%;min-height:64px;padding:0 20px;border-radius:12px;background:var(--card);text-align:left;font-size:17px}
+.opt i{flex:none;width:26px;height:26px;border-radius:50%;border:2.5px solid #ddd6cd;display:grid;place-items:center}
+.opt[aria-checked=true] i{border-color:var(--accent)}
+.opt[aria-checked=true] i::after{content:'';width:14px;height:14px;border-radius:50%;background:var(--accent)}
+textarea{display:block;width:100%;min-height:150px;margin-top:16px;padding:14px 16px;border-radius:12px;border:1px solid #ddd;background:#fff;color:#222;font-size:16px;line-height:1.6;resize:vertical}
+.foot{position:sticky;bottom:0;padding:14px 20px calc(14px + env(safe-area-inset-bottom));background:#fff}
+.foot .in{max-width:560px;margin:0 auto}
+.go{display:block;width:100%;min-height:58px;border-radius:10px;background:var(--grad);color:#fff;font-size:18px;font-weight:700}
+.go:disabled{background:#e2e2e2;color:#9a9a9a}
+.foot small{display:block;margin-top:10px;text-align:center;font-size:12.5px;color:#999}
+.hero{display:grid;gap:18px;justify-items:center;text-align:center;padding:30px 0 10px}
+.hero h1{font-size:28px;font-weight:900}
+.hero svg{width:min(70vw,260px);height:auto}
+.hero .shop{padding:8px 18px;border-radius:8px;background:#5a5552;font-weight:800;font-size:17px}
+.hero p{font-size:15.5px;font-weight:700;line-height:1.8;text-align:left;color:#e9e3db}
+.hero .coupon{width:100%;padding:16px;border-radius:12px;border:2px dashed var(--accent);font-size:16px;font-weight:800;line-height:1.7;text-align:center;color:#ffd9c9}
+.err{margin-top:12px;padding:12px 14px;border-radius:10px;background:#5a2a20;color:#ffd9cf;font-size:14px;font-weight:700}
+.err[hidden]{display:none}
+</style>
+</head>
+<body>
+<div class="bar"><i id="bar"></i></div>
+<div class="top"><button id="back" aria-label="前の質問に戻る" hidden>‹</button></div>
+<main id="main"><p style="padding:40px 0;text-align:center;color:var(--mute)">読み込み中…</p></main>
+<div class="foot"><div class="in"><button class="go" id="go" disabled>アンケートに回答する</button><small id="footNote"></small></div></div>
+
+<script>
+/* 来店翌日アンケート。LINEで届いたリンク(?u=お客様ID&v=来店&k=署名)から開く。回答はGAS経由で保存する */
+const CFG = Object.assign({ GAS_URL:'', SHOP_NAME:'' }, window.MO_CONFIG || {});
+const P = new URLSearchParams(location.search), LINK = { u:P.get('u') || '', v:P.get('v') || '', k:P.get('k') || '' };
+const DEMO = P.has('demo');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+/* 5段階の言葉(スライダーの位置に合わせて表示) */
+const STEP5 = { agree:['全く思わない', 'あまり思わない', 'どちらでもない', 'やや思う', 'とても思う'], good:['非常に悪い', '悪い', 'どちらでもない', '良い', '非常に良い'] };
+/* 質問(Q:料理 / S:接客・提供スピード / C:清潔感) */
+const QS = [
+  { k:'revisit', t:'scale', q:'当店にまた来たいと思いますか？', ends:'agree' },
+  { k:'best', t:'choice', q:'最も満足度の高かった項目は何ですか？', o:['接客サービス', '料理・ドリンク', '提供スピード', '清潔感', '空間・雰囲気', 'その他', 'なし'] },
+  { k:'bestWhy', t:'text', q:'満足度が高かった理由を教えてください' },
+  { k:'svc', t:'scale', q:'【接客サービス】の満足度について教えてください', ends:'good' },
+  { k:'svcBad', t:'choice', q:'【接客サービス】で最も改善が必要な項目は何ですか？', o:['入店時の対応', '注文方法の説明', '商品のおすすめ', '商品の提供', 'スタッフ呼び出しへの対応', 'お皿の片付け', '会計', 'お見送り', 'その他', 'なし'] },
+  { k:'svcWhy', t:'text', q:'【接客サービス】で改善が必要な理由を教えてください', skipIf:a => a.svcBad === 'なし' },
+  { k:'staffGood', t:'text', q:'接客の良かったスタッフの名前や特徴が分かれば教えてください' },
+  { k:'food', t:'scale', q:'【料理・ドリンク】の満足度について教えてください', ends:'good' },
+  { k:'foodBest', t:'choice', q:'【料理・ドリンク】で最も満足度が高かった項目は何ですか？', o:['味', 'ボリューム', '品揃え', '価格', '見た目', 'その他', 'なし'] },
+  { k:'foodMenu', t:'text', q:'最も満足度が高かったメニューを教えてください' },
+  { k:'foodWhy', t:'text', q:'そのメニューの満足度が高かった理由を教えてください', skipIf:a => !String(a.foodMenu || '').trim() },
+  { k:'speed', t:'scale', q:'【提供スピード】の満足度について教えてください', ends:'good' },
+  { k:'clean', t:'scale', q:'【清潔感】の満足度について教えてください', ends:'good' },
+  { k:'cleanBad', t:'choice', q:'【清潔感】で最も改善が必要な場所はどこですか？', o:['入口', 'テーブル・カウンター', '椅子', '床', 'トイレ・洗面台', 'レジ周辺', '天井', 'キッチン', 'その他', 'なし'] },
+  { k:'cleanWhy', t:'text', q:'【清潔感】で改善が必要な理由を具体的に教えてください', skipIf:a => a.cleanBad === 'なし' }
+];
+const A = {}, touched = new Set();
+let step = -1, info = { shop:CFG.SHOP_NAME, coupon:'' }, sending = false;
+const visible = () => QS.filter(q => !q.skipIf || !q.skipIf(A));
+
+async function gas(params){
+  if (DEMO) return params.action === 'surveySubmit' ? { ok:true, coupon:'(見本)次回ドリンク1杯サービス' } : { ok:true, answered:false, shop:CFG.SHOP_NAME || '出汁と卵', coupon:'' };
+  if (params.action === 'surveyInfo') return (await fetch(CFG.GAS_URL + '?' + new URLSearchParams(params))).json();
+  return (await fetch(CFG.GAS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify(params) })).json();
+}
+
+/* ===== 画面 ===== */
+const ILLUST = `<svg viewBox="0 0 260 200" aria-hidden="true"><rect x="40" y="20" width="130" height="165" rx="6" fill="#ef6c43"/><rect x="52" y="34" width="106" height="140" rx="3" fill="#fbf7f2"/><rect x="82" y="12" width="46" height="18" rx="9" fill="#3a3533"/>
+  ${[0, 1, 2, 3].map(i => `<rect x="64" y="${50 + i * 30}" width="18" height="18" rx="2" fill="none" stroke="#ef6c43" stroke-width="3"/>${i < 3 ? `<path d="M67 ${59 + i * 30}l5 5 9-11" fill="none" stroke="#ef6c43" stroke-width="3"/>` : ''}<rect x="90" y="${53 + i * 30}" width="54" height="5" rx="2" fill="#ddd"/><rect x="90" y="${62 + i * 30}" width="36" height="5" rx="2" fill="#e8e8e8"/>`).join('')}
+  <circle cx="205" cy="58" r="13" fill="#2f2b2a"/><path d="M190 75h30l8 50h-46z" fill="#2f2b2a"/><path d="M186 125h38l-6 62h-26z" fill="#ef8f6c"/><path d="M150 115l60-30" stroke="#ef6c43" stroke-width="9" stroke-linecap="round"/></svg>`;
+function intro(){
+  step = -1; $('bar').style.width = '0';
+  $('back').hidden = true;
+  $('main').innerHTML = `<div class="hero"><h1>アンケートのお願い</h1>${ILLUST}<span class="shop">${esc(info.shop || CFG.SHOP_NAME)}</span>
+    <p>今後のサービス改善のために、アンケートのご協力をお願いいたします。1〜2分で終わります。</p>${info.coupon ? `<div class="coupon">ご回答いただいた方に<br>「${esc(info.coupon)}」をプレゼント</div>` : ''}</div>`;
+  $('go').disabled = false; $('go').textContent = 'アンケートに回答する'; $('footNote').textContent = '';
+}
+function message(title, body, coupon){
+  $('bar').style.width = '100%'; $('back').hidden = true;
+  $('main').innerHTML = `<div class="hero"><h1>${esc(title)}</h1><p>${body}</p>${coupon ? `<div class="coupon">特典<br>${esc(coupon)}<br><small style="font-weight:700">次回ご来店時に、この画面をスタッフにお見せください</small></div>` : ''}</div>`;
+  document.querySelector('.foot').hidden = true;
+}
+function showQ(){
+  const vs = visible(), q = vs[step], no = String(step + 1).padStart(2, '0');
+  $('bar').style.width = (step / vs.length * 100) + '%';
+  $('back').hidden = false;
+  const req = q.t !== 'text';
+  let body = '';
+  if (q.t === 'scale') {
+    const v = A[q.k] || 3, lab = STEP5[q.ends];
+    body = `<div class="scale"><input type="range" min="1" max="5" step="1" value="${v}" id="rng" aria-label="${esc(q.q)}" style="--p:${(v - 1) * 25}%">
+      <div class="ticks"><span>${lab[0]}</span><span>${lab[2]}</span><span>${lab[4]}</span></div><div class="now" id="now">${touched.has(q.k) ? esc(lab[v - 1]) : ''}</div></div>`;
+  } else if (q.t === 'choice') {
+    body = `<div class="opts" role="radiogroup" aria-label="${esc(q.q)}">${q.o.map(o => `<button class="opt" role="radio" aria-checked="${A[q.k] === o}" data-o="${esc(o)}"><i></i>${esc(o)}</button>`).join('')}</div>`;
+  } else {
+    body = `<textarea id="txt" maxlength="400" placeholder="いただいたコメントは当店の改善に役立てられます。">${esc(A[q.k] || '')}</textarea>`;
+  }
+  $('main').innerHTML = `<div class="q"><h2><span class="no">${no}${req ? '<b>*</b>' : ''}</span><span>${esc(q.q)}</span></h2>${q.t === 'scale' ? '<p>スライダーを動かして回答してください</p>' : ''}</div>${body}<p class="err" id="err" hidden></p>`;
+  updateGo(); window.scrollTo(0, 0);
+}
+function updateGo(){
+  const vs = visible(), q = vs[step], last = step === vs.length - 1;
+  const ok = q.t === 'text' || (q.t === 'scale' ? touched.has(q.k) : !!A[q.k]);
+  $('go').disabled = !ok || sending; $('go').textContent = sending ? '送信中…' : last ? '回答を送信する' : '次へ';
+  $('footNote').textContent = q.t === 'text' ? '空欄のままでも次へ進めます' : '';
+}
+
+/* ===== 操作 ===== */
+$('main').addEventListener('input', e => {
+  const q = visible()[step]; if (!q) return;
+  if (e.target.id === 'rng') { const v = Number(e.target.value); A[q.k] = v; touched.add(q.k); e.target.style.setProperty('--p', (v - 1) * 25 + '%'); $('now').textContent = STEP5[q.ends][v - 1]; updateGo(); }
+  if (e.target.id === 'txt') A[q.k] = e.target.value;
+});
+/* スライダーをそのままの位置(どちらでもない)で選ぶ場合も、触れたら回答済みにする */
+$('main').addEventListener('pointerdown', e => { const q = visible()[step]; if (e.target.id === 'rng' && q) { A[q.k] = A[q.k] || Number(e.target.value); touched.add(q.k); $('now').textContent = STEP5[q.ends][A[q.k] - 1]; updateGo(); } });
+$('main').addEventListener('click', e => {
+  const b = e.target.closest('.opt'); if (!b) return;
+  const q = visible()[step]; A[q.k] = b.dataset.o;
+  document.querySelectorAll('.opt').forEach(x => x.setAttribute('aria-checked', x === b)); updateGo();
+});
+$('go').addEventListener('click', async () => {
+  if (step < 0) { step = 0; return showQ(); }
+  const vs = visible();
+  if (step < vs.length - 1) { step++; return showQ(); }
+  sending = true; updateGo();
+  try {
+    const answers = {}; QS.forEach(q => { if (!q.skipIf || !q.skipIf(A)) answers[q.k] = A[q.k] ?? ''; else answers[q.k] = ''; });
+    const r = await gas({ action:'surveySubmit', ...LINK, answers });
+    if (!r.ok) throw new Error(r.error || '');
+    message('ご回答ありがとうございました', r.answered ? 'このアンケートはすでにご回答いただいています。ご協力ありがとうございました。' : 'いただいたご意見は、今後のお店づくりに役立てます。またのご来店を心よりお待ちしております。', r.coupon || '');
+  } catch (er) {
+    sending = false; updateGo();
+    $('err').hidden = false; $('err').textContent = er.message && /[ぁ-ん]/.test(er.message) ? er.message : '送信できませんでした。電波の良い場所で、もう一度押してください。';
+  }
+});
+$('back').addEventListener('click', () => { if (step <= 0) intro(); else { step--; showQ(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && !$('go').disabled) $('go').click(); });
+
+/* ===== 起動 ===== */
+(async () => {
+  if (!DEMO && (!LINK.u || !LINK.k)) return message('リンクが正しくありません', 'LINEで届いたメッセージの「アンケートに回答する」から開いてください。');
+  try {
+    const r = await gas({ action:'surveyInfo', ...LINK });
+    if (!r.ok) return message('リンクが正しくありません', esc(r.error || 'LINEで届いたメッセージから開き直してください。'));
+    info = { shop:r.shop || CFG.SHOP_NAME, coupon:r.coupon || '' };
+    if (r.answered) return message('ご回答ありがとうございました', 'このアンケートはすでにご回答いただいています。ご協力ありがとうございました。', r.coupon || '');
+    intro();
+  } catch (e) { message('読み込めませんでした', '電波の良い場所で、もう一度開いてください。'); }
+})();
+</script>
+</body>
+</html>

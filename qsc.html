@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#262422">
+<meta name="robots" content="noindex">
+<title>アンケート分析(QSC)</title>
+<script src="config.js"></script>
+<script>
+(() => { const add = (rel, href) => { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); };
+  add('modulepreload', 'fb.js?v=1204a'); ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js')); })();
+</script>
+<style>
+:root{--bg:#1d1c1a;--bar:#262422;--panel:#322f2c;--chip:#45413c;--line:#57524b;--field:#211f1d;--text:#f6f2e9;--sub:#d2ccc0;--mute:#a59f93;--accent:#f6b400;--accent-ink:#221b00;--alert:#ff7a5c;--good:#58c27d;
+  --q:#3987e5;--s:#d95926;--c:#199e70;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;font-weight:500;background:var(--bg);color:var(--text);line-height:1.45;min-height:100dvh;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,select{font:inherit;font-size:15px;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+.bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--bar);box-shadow:0 1px 0 #0008}
+.bar h1{font-size:18px;font-weight:900;margin-right:auto}
+.tbtn{min-height:40px;padding:0 14px;border-radius:9px;background:var(--chip);font-weight:700;font-size:14px}
+main{max-width:1100px;margin:0 auto;padding:0 14px}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:14px 0 4px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:38px;padding:0 14px;border-radius:999px;background:var(--chip);color:#d9d3c7;font-weight:700;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.range{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.period{font-size:13px;color:var(--mute);padding:4px 0}
+.card{background:var(--panel);border-radius:14px;padding:16px;margin-top:12px}
+.card h2{font-size:16px;font-weight:900;margin-bottom:4px}
+.note{font-size:12.5px;color:var(--mute);line-height:1.6;margin-bottom:10px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:10px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:520px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--panel);border-radius:12px;padding:12px 14px;border-top:4px solid transparent}
+.kpi p{font-size:12.5px;font-weight:700;color:var(--sub)}
+.kpi b{display:block;font-size:30px;font-weight:900;line-height:1.15;margin-top:4px}
+.kpi b small{font-size:14px;font-weight:700;margin-left:2px}
+.kpi span{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+.kpi.q{border-color:var(--q)}.kpi.s{border-color:var(--s)}.kpi.c{border-color:var(--c)}.kpi.all{border-color:var(--accent)}
+.thead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:8px}
+.thead h2{margin:0 auto 0 0}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-size:12px;color:var(--mute);font-weight:700;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl td{padding:8px;border-bottom:1px solid #ffffff10;text-align:right;white-space:nowrap}
+.sc{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end;min-width:86px}
+.sc i{display:inline-block;width:44px;height:6px;border-radius:3px;background:#ffffff14;position:relative;overflow:hidden}
+.sc i::after{content:'';position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--col);border-radius:3px}
+.sc b{min-width:2.2em;font-weight:800}
+.dlt{font-size:11.5px;font-weight:700;margin-left:4px}.up{color:var(--good)}.down{color:var(--alert)}
+.scroll{overflow-x:auto}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.hbars{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:13.5px}
+.hbars .t{position:relative;height:12px;border-radius:4px;background:#ffffff10}
+.hbars .t i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--accent)}
+.hbars .v{color:var(--sub);white-space:nowrap}
+.cm{display:grid;gap:8px}
+.cm article{padding:10px 12px;border-radius:10px;background:#00000030}
+.cm header{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:12px;color:var(--mute);margin-bottom:4px}
+.cm header b{color:var(--sub)}
+.cm .tag{padding:1px 8px;border-radius:4px;background:var(--chip);color:var(--text);font-weight:700}
+.cm .low{background:#5a2a20;color:#ffd9cf}
+.cm p{font-size:14.5px;line-height:1.7;white-space:pre-wrap}
+.empty{color:var(--mute);font-size:14px;padding:14px 0}
+.gate{position:fixed;inset:0;z-index:60;display:grid;place-content:center;gap:12px;padding:24px;background:var(--bg)}
+.gate input{width:min(320px,80vw);min-height:46px}
+.gate button{min-height:48px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:900}
+.gate .err{color:var(--alert);font-weight:700}
+</style>
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <h2>アンケート分析</h2>
+  <input type="email" id="em" autocomplete="username" placeholder="スタッフ用メールアドレス" aria-label="メールアドレス">
+  <input type="password" id="pw" autocomplete="current-password" placeholder="パスワード" aria-label="パスワード">
+  <p class="err" id="gateErr" hidden></p>
+  <button id="gateGo">ログイン</button>
+</div>
+<header class="bar"><h1>アンケート分析(QSC)</h1><button class="tbtn" id="csv">CSVで保存</button><a class="tbtn" href="analytics.html" style="display:inline-flex;align-items:center;text-decoration:none">商品分析へ</a></header>
+<main>
+  <div class="filters">
+    <div class="seg" id="periods" role="group" aria-label="期間"></div>
+    <div class="range" id="customRange" hidden><input type="month" id="from" aria-label="開始月">〜<input type="month" id="to" aria-label="終了月"></div>
+    <div class="seg" id="parts" role="group" aria-label="営業"></div>
+  </div>
+  <p class="period" id="periodText"></p>
+  <div class="kpis" id="kpis"></div>
+
+  <section class="card">
+    <div class="thead"><h2>点数の推移</h2><div class="seg" id="buckets" role="group" aria-label="区切り"><button data-b="month" aria-pressed="true">1ヶ月ごと</button><button data-b="quarter" aria-pressed="false">3ヶ月ごと</button></div></div>
+    <p class="note">5段階の回答を100点満点に直した平均点です(とても良い=100点、どちらでもない=50点、非常に悪い=0点)。Q=料理・ドリンク、S=接客サービスと提供スピード、C=清潔感。矢印は1つ前の区切りとの差です。</p>
+    <div class="scroll" id="trend"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card"><h2>最も満足度が高かった項目</h2><div class="hbars" id="bBest"></div></section>
+    <section class="card"><h2>料理・ドリンクで満足度が高かった項目</h2><div class="hbars" id="bFood"></div></section>
+    <section class="card"><h2>接客サービスで改善が必要な項目</h2><div class="hbars" id="bSvc"></div></section>
+    <section class="card"><h2>清潔感で改善が必要な場所</h2><div class="hbars" id="bClean"></div></section>
+  </div>
+
+  <section class="card">
+    <div class="thead"><h2>お客様の声</h2><div class="seg" id="ctypes" role="group" aria-label="コメントの種類"></div></div>
+    <p class="note">自由記述の回答です。点数が「悪い」以下の回答には印が付きます。</p>
+    <div class="cm" id="comments"></div>
+  </section>
+</main>
+
+<script>
+const CFG = Object.assign({ DAY_START_HOUR:4 }, window.MO_CONFIG || {});
+const FBP = import('./fb.js?v=1204a');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const CHOICES = {
+  best:['接客サービス', '料理・ドリンク', '提供スピード', '清潔感', '空間・雰囲気', 'その他', 'なし'],
+  svcBad:['入店時の対応', '注文方法の説明', '商品のおすすめ', '商品の提供', 'スタッフ呼び出しへの対応', 'お皿の片付け', '会計', 'お見送り', 'その他', 'なし'],
+  foodBest:['味', 'ボリューム', '品揃え', '価格', '見た目', 'その他', 'なし'],
+  cleanBad:['入口', 'テーブル・カウンター', '椅子', '床', 'トイレ・洗面台', 'レジ周辺', '天井', 'キッチン', 'その他', 'なし']
+};
+const TEXTS = { bestWhy:['満足した理由', 'revisit'], svcWhy:['接客の改善点', 'svc'], staffGood:['良かったスタッフ', 'svc'], foodMenu:['満足したメニュー', 'food'], foodWhy:['メニューの理由', 'food'], cleanWhy:['清潔感の改善点', 'clean'] };
+const PERIODS = [['this', '今月'], ['last', '先月'], ['m3', '直近3ヶ月'], ['m6', '直近6ヶ月'], ['m12', '直近12ヶ月'], ['custom', '期間指定']];
+const S = { period:'m6', bucket:'month', part:'all', ctype:'all', parts:[{ name:'昼', start:'10:00' }, { name:'夜', start:'16:00' }], rows:[], sent:[], fb:null, more:30 };
+
+/* 5段階 → 100点(1=0点、3=50点、5=100点) */
+const pt = v => (v - 1) * 25;
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+function scores(rows){
+  const f = k => avg(rows.map(r => Number(r[k])).filter(v => v >= 1 && v <= 5).map(pt));
+  const q = f('food'), sv = f('svc'), sp = f('speed'), c = f('clean'), rv = f('revisit');
+  const s = sv == null && sp == null ? null : avg([sv, sp].filter(x => x != null));
+  const all = [q, s, c].some(x => x == null) ? null : (q + s + c) / 3;
+  return { n:rows.length, q, s, sv, sp, c, rv, all };
+}
+const fmt = v => v == null ? '-' : Math.round(v);
+
+/* 期間(月単位) */
+function rangeOf(){
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const mk = (yy, mm) => new Date(yy, mm, 1).getTime();
+  if (S.period === 'this') return [mk(y, m), mk(y, m + 1)];
+  if (S.period === 'last') return [mk(y, m - 1), mk(y, m)];
+  if (S.period === 'custom') {
+    const [fy, fm] = ($('from').value || `${y}-${pad(m + 1)}`).split('-').map(Number), [ty, tm] = ($('to').value || `${y}-${pad(m + 1)}`).split('-').map(Number);
+    return [mk(fy, fm - 1), mk(ty, tm)];
+  }
+  const n = { m3:3, m6:6, m12:12 }[S.period];
+  return [mk(y, m - n + 1), mk(y, m + 1)];
+}
+const toMin = t => { const [h, mm] = String(t || '0:0').split(':').map(Number); return ((h || 0) * 60 + (mm || 0)) % 1440; };
+function partOf(t){
+  if (!t) return null;
+  const d = new Date(t), m = d.getHours() * 60 + d.getMinutes();
+  const ps = S.parts.map((p, i) => ({ i, s:toMin(p.start) })).sort((a, b) => a.s - b.s);
+  let hit = ps[ps.length - 1]; ps.forEach(p => { if (p.s <= m) hit = p; });
+  return hit.i;
+}
+
+/* ===== 読み込み・描画 ===== */
+let cache = null;
+async function load(){
+  const [a, z] = rangeOf();
+  $('kpis').innerHTML = '<p class="empty">読み込み中…</p>';
+  try {
+    if (!cache || cache.a > a - 92 * 864e5 || cache.z < z) {   /* 前の区切りとの比較のため、3ヶ月前から読んでおく */
+      const from = a - 92 * 864e5;
+      const [rows, sent] = await Promise.all([S.fb.getSurveys(from, z), S.fb.getSurveySent(from, z).catch(() => [])]);
+      cache = { a:from, z, rows, sent };
+    }
+    render();
+  } catch (e) {
+    console.error(e);
+    $('kpis').innerHTML = `<p class="empty">読み込めませんでした。${/permission/i.test(String(e && (e.code || e.message))) ? 'Firestoreのルールを更新してください(surveys)。' : '通信状況を確認してください。'}</p>`;
+  }
+}
+function render(){
+  const [a, z] = rangeOf();
+  $('periods').innerHTML = PERIODS.map(([v, l]) => `<button data-p="${v}" aria-pressed="${S.period === v}">${l}</button>`).join('');
+  $('customRange').hidden = S.period !== 'custom';
+  $('parts').innerHTML = [['all', '昼夜すべて'], ...S.parts.map((p, i) => [String(i), p.name])].map(([v, l]) => `<button data-part="${v}" aria-pressed="${String(S.part) === v}">${esc(l)}</button>`).join('');
+  document.querySelectorAll('#buckets button').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === S.bucket));
+  if (!cache) return;
+  const inPart = r => S.part === 'all' || String(partOf(r.visitAt || r.at)) === String(S.part);
+  const all = cache.rows.filter(inPart), rows = all.filter(r => r.at >= a && r.at < z);
+  const sent = cache.sent.filter(x => x.sentAt >= a && x.sentAt < z).length;
+  const d1 = new Date(a), d2 = new Date(z - 1);
+  $('periodText').textContent = `${d1.getFullYear()}年${d1.getMonth() + 1}月〜${d2.getFullYear()}年${d2.getMonth() + 1}月の回答(回答した日で集計)${S.part !== 'all' ? ` ・ ${S.parts[S.part].name}に来店したお客様` : ''}`;
+  const sc = scores(rows);
+  const tile = (cls, label, v, sub) => `<div class="kpi ${cls}"><p>${label}</p><b class="num">${fmt(v)}<small>${v == null ? '' : '点'}</small></b><span>${sub}</span></div>`;
+  $('kpis').innerHTML = tile('all', 'QSC総合', sc.all, '3項目の平均')
+    + tile('q', 'Q 料理・ドリンク', sc.q, 'Quality')
+    + tile('s', 'S 接客・提供', sc.s, `接客 ${fmt(sc.sv)}点・提供 ${fmt(sc.sp)}点`)
+    + tile('c', 'C 清潔感', sc.c, 'Cleanliness')
+    + tile('', 'また来たい', sc.rv, '再来店の意向')
+    + `<div class="kpi"><p>回答数</p><b class="num">${rows.length}<small>件</small></b><span>${sent ? `送信${sent}件 ・ 回答率${Math.round(rows.length / sent * 100)}%` : '送信の記録なし'}</span></div>`;
+
+  /* 推移(1ヶ月ごと / 3ヶ月ごと) */
+  const keyOf = t => { const d = new Date(t); return S.bucket === 'month' ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}` : `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`; };
+  const labelOf = k => S.bucket === 'month' ? `${k.slice(0, 4)}年${Number(k.slice(5))}月` : `${k.slice(0, 4)}年 ${['1〜3月', '4〜6月', '7〜9月', '10〜12月'][Number(k.slice(6)) - 1]}`;
+  const keys = []; for (let t = a; t < z; ) { const k = keyOf(t); if (!keys.includes(k)) keys.push(k); const d = new Date(t); t = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(); }
+  const prevKey = (() => { const d = new Date(a); const p = S.bucket === 'month' ? new Date(d.getFullYear(), d.getMonth() - 1, 1) : new Date(d.getFullYear(), Math.floor(d.getMonth() / 3) * 3 - 3, 1); return keyOf(p.getTime()); })();
+  const by = k => scores(all.filter(r => keyOf(r.at) === k));
+  const cell = (v, prev, col) => {
+    if (v == null) return '<td>-</td>';
+    const dl = prev == null ? '' : Math.round(v) - Math.round(prev);
+    return `<td><span class="sc" style="--col:${col}"><i style="--w:${Math.max(0, Math.min(100, v))}%"></i><b class="num">${Math.round(v)}</b>${dl === '' ? '<span class="dlt"></span>' : `<span class="dlt ${dl > 0 ? 'up' : dl < 0 ? 'down' : ''}">${dl > 0 ? '↑' + dl : dl < 0 ? '↓' + (-dl) : '±0'}</span>`}</span></td>`;
+  };
+  let prev = by(prevKey); if (!prev.n) prev = null;
+  const trs = keys.map(k => { const s = by(k), p = prev; prev = s.n ? s : prev;
+    return `<tr><td>${labelOf(k)}</td><td class="num">${s.n}</td>${cell(s.all, p && p.all, 'var(--accent)')}${cell(s.q, p && p.q, 'var(--q)')}${cell(s.s, p && p.s, 'var(--s)')}${cell(s.c, p && p.c, 'var(--c)')}${cell(s.rv, p && p.rv, '#a59f93')}</tr>`; });
+  $('trend').innerHTML = `<table class="tbl"><thead><tr><th>期間</th><th>回答数</th><th>QSC総合</th><th>Q 料理</th><th>S 接客・提供</th><th>C 清潔感</th><th>また来たい</th></tr></thead><tbody>${trs.reverse().join('')}</tbody></table>`;
+
+  /* 選択式の内訳 */
+  const bars = (id, key) => {
+    const cnt = CHOICES[key].map(o => [o, rows.filter(r => r[key] === o).length]), max = Math.max(1, ...cnt.map(x => x[1]));
+    $(id).innerHTML = rows.length ? cnt.map(([o, n]) => `<span>${esc(o)}</span><span class="t"><i style="width:${n / max * 100}%"></i></span><span class="v num">${n}件(${Math.round(n / rows.length * 100)}%)</span>`).join('') : '<p class="empty">回答がありません。</p>';
+  };
+  bars('bBest', 'best'); bars('bFood', 'foodBest'); bars('bSvc', 'svcBad'); bars('bClean', 'cleanBad');
+
+  /* お客様の声 */
+  $('ctypes').innerHTML = [['all', 'すべて'], ...Object.entries(TEXTS).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button data-c="${k}" aria-pressed="${S.ctype === k}">${esc(l)}</button>`).join('');
+  const items = [];
+  rows.slice().sort((x, y) => y.at - x.at).forEach(r => Object.entries(TEXTS).forEach(([k, [label, sk]]) => {
+    const t = String(r[k] || '').trim(); if (!t || (S.ctype !== 'all' && S.ctype !== k)) return;
+    items.push({ r, k, label, t, low:Number(r[sk]) <= 2 });
+  }));
+  $('comments').innerHTML = items.length ? items.slice(0, S.more).map(x => { const d = new Date(x.r.at);
+    return `<article><header><span class="tag${x.low ? ' low' : ''}">${esc(x.label)}${x.low ? ' ・ 低評価' : ''}</span><b>${d.getMonth() + 1}/${d.getDate()}</b><span>${esc(x.r.name || '')}</span>
+      <span>Q${fmt(pt(x.r.food))} S${fmt(avg([pt(x.r.svc), pt(x.r.speed)]))} C${fmt(pt(x.r.clean))}</span></header><p>${esc(x.t)}</p></article>`; }).join('')
+      + (items.length > S.more ? `<button class="tbtn" id="more">さらに表示(残り${items.length - S.more}件)</button>` : '')
+    : '<p class="empty">この期間のコメントはありません。</p>';
+}
+
+/* ===== 操作 ===== */
+document.addEventListener('click', e => {
+  const p = e.target.closest('[data-p]'); if (p) { S.period = p.dataset.p; S.more = 30; return S.period === 'custom' ? render() : load(); }
+  const pr = e.target.closest('[data-part]'); if (pr) { S.part = pr.dataset.part === 'all' ? 'all' : Number(pr.dataset.part); return render(); }
+  const b = e.target.closest('[data-b]'); if (b) { S.bucket = b.dataset.b; return render(); }
+  const c = e.target.closest('[data-c]'); if (c) { S.ctype = c.dataset.c; S.more = 30; return render(); }
+  if (e.target.id === 'more') { S.more += 50; render(); }
+});
+['from', 'to'].forEach(id => $(id).addEventListener('change', () => { if ($('from').value && $('to').value) load(); }));
+$('csv').addEventListener('click', () => {
+  if (!cache) return;
+  const [a, z] = rangeOf(), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const keys = ['revisit', 'best', 'bestWhy', 'svc', 'svcBad', 'svcWhy', 'staffGood', 'food', 'foodBest', 'foodMenu', 'foodWhy', 'speed', 'clean', 'cleanBad', 'cleanWhy'];
+  const head = ['回答日時', '来店日時', 'LINEの名前', 'また来たい', '最も満足した項目', '満足した理由', '接客', '接客の改善項目', '接客の改善理由', '良かったスタッフ', '料理・ドリンク', '料理で満足した項目', '満足したメニュー', 'メニューの理由', '提供スピード', '清潔感', '清潔感の改善場所', '清潔感の改善理由'];
+  const dt = t => { if (!t) return ''; const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const rows = cache.rows.filter(r => r.at >= a && r.at < z).sort((x, y) => x.at - y.at).map(r => [dt(r.at), dt(r.visitAt), r.name, ...keys.map(k => r[k])]);
+  const el = document.createElement('a');
+  el.href = URL.createObjectURL(new Blob(['﻿' + [head, ...rows].map(r => r.map(q).join(',')).join('\r\n')], { type:'text/csv' }));
+  el.download = `アンケート回答_${new Date(a).getFullYear()}-${pad(new Date(a).getMonth() + 1)}_${new Date(z - 1).getFullYear()}-${pad(new Date(z - 1).getMonth() + 1)}.csv`;
+  document.body.appendChild(el); el.click(); el.remove();
+});
+
+/* ===== ログイン・起動 ===== */
+async function gateGo(){ const fb = await FBP; $('gateErr').hidden = true; try { await fb.login($('em').value.trim(), $('pw').value); } catch (e) { $('gateErr').hidden = false; $('gateErr').textContent = 'ログインできませんでした。'; } }
+$('gateGo').addEventListener('click', gateGo);
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') gateGo(); });
+(() => { const n = new Date(); $('to').value = `${n.getFullYear()}-${pad(n.getMonth() + 1)}`; const f = new Date(n.getFullYear(), n.getMonth() - 5, 1); $('from').value = `${f.getFullYear()}-${pad(f.getMonth() + 1)}`; })();
+let started = false;
+FBP.then(fb => {
+  S.fb = fb;
+  fb.watchStaff(u => {
+    $('gate').hidden = !!u;
+    if (!u || started) return; started = true;
+    fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) S.parts = st.dayparts; }).catch(() => {}).finally(() => { render(); load(); });
+  });
+}).catch(e => { console.error(e); $('kpis').innerHTML = '<p class="empty">読み込めませんでした。画面を読み込み直してください。</p>'; });
+</script>
+</body>
+</html>
