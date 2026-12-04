@@ -258,7 +258,7 @@ td.t{max-width:28em;color:var(--sub);font-size:13px;white-space:pre-wrap;word-br
 <script>
 const CFG = Object.assign({ FIREBASE:null, GAS_URL:'', SHOP_NAME:'お店の名前' }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1204b') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1204c') : null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const n0 = n => Math.round(Number(n) || 0).toLocaleString('ja-JP');
@@ -273,11 +273,15 @@ const LABEL = { gender:'性別', age:'年代', source:'知ったきっかけ', n
 const RANGES = [
   ['visits', '来店回数', '回'], ['lastDays', '最後の来店から', '日'], ['regDays', '登録してから', '日'], ['spent', '注文額の合計', '円']
 ];
-const NUMKEYS = RANGES.flatMap(([k]) => [k + 'Min', k + 'Max']);
+const QSC = [['q', 'Q 料理'], ['s', 'S 接客・提供'], ['c', 'C 清潔さ'], ['r', 'また来たい']];
+const NUMKEYS = RANGES.concat(QSC).flatMap(([k]) => [k + 'Min', k + 'Max']);
+let PARTS = [{ name:'昼' }, { name:'夜' }];
+/* 昼・夜の選択肢(営業の名前は分析画面の設定から) */
+const partOpts = () => [['', '指定しない']].concat(PARTS.flatMap((p, i) => [['any:' + i, `${p.name}に来たことがある`], ['only:' + i, `${p.name}だけ来る`]]), PARTS.length > 1 ? [['multi', PARTS.map(p => p.name).join('も') + 'も来る']] : []);
 let customers = [], segments = [], campaigns = [], logs = [], quota = null;
 
 /* ===== 条件に当てはまるか(GASの segMatch_ と同じ) ===== */
-function emptySeg(){ const s = { gender:[], age:[], source:[], near:[], survey:'' }; NUMKEYS.forEach(k => { s[k] = null; }); return s; }
+function emptySeg(){ const s = { gender:[], age:[], source:[], near:[], survey:'', part:'' }; NUMKEYS.forEach(k => { s[k] = null; }); return s; }
 function cleanSeg(s){ const o = emptySeg(); Object.keys(o).forEach(k => { if (s && s[k] !== undefined && s[k] !== '') o[k] = Array.isArray(o[k]) ? [...(s[k] || [])] : s[k]; }); return o; }
 function segMatch(seg, c, now){
   const inL = (arr, v) => !arr || !arr.length || arr.includes(v);
@@ -293,6 +297,17 @@ function segMatch(seg, c, now){
   if (!num(c.createdAt ? Math.floor((now - c.createdAt) / DAY) : 0, seg.regDaysMin, seg.regDaysMax)) return false;
   if (seg.survey === 'answered' && !c.surveyAnsweredAt) return false;
   if (seg.survey === 'not' && c.surveyAnsweredAt) return false;
+  if (seg.part) {
+    const pv = c.pv || {}, used = Object.keys(pv).filter(k => Number(pv[k]) > 0), t = String(seg.part).split(':');
+    if (t[0] === 'any' && !(Number(pv[t[1]]) > 0)) return false;
+    if (t[0] === 'only' && !(Number(pv[t[1]]) > 0 && used.length === 1)) return false;
+    if (t[0] === 'multi' && used.length < 2) return false;
+  }
+  const Q = c.qsc || null;
+  for (const [k] of QSC) {
+    if (!has(seg[k + 'Min']) && !has(seg[k + 'Max'])) continue;
+    if (!Q || typeof Q[k] !== 'number' || !num(Q[k], seg[k + 'Min'], seg[k + 'Max'])) return false;
+  }
   return true;
 }
 const matchList = seg => { const now = Date.now(); return customers.filter(c => segMatch(seg, c, now)); };
@@ -301,6 +316,9 @@ function segText(s){
   Object.keys(LABEL).forEach(k => { if (s[k] && s[k].length) p.push(s[k].join('・')); });
   RANGES.forEach(([k, l, u]) => { const a = s[k + 'Min'], b = s[k + 'Max']; if (a == null && b == null) return;
     p.push(l + (a != null && b != null ? `${n0(a)}〜${n0(b)}${u}` : a != null ? `${n0(a)}${u}以上` : `${n0(b)}${u}以下`)); });
+  if (s.part) p.push((partOpts().find(o => o[0] === s.part) || ['', '昼夜指定あり'])[1]);
+  QSC.forEach(([k, l]) => { const a = s[k + 'Min'], b = s[k + 'Max']; if (a == null && b == null) return;
+    p.push(l + (a != null && b != null ? `${a}〜${b}点` : a != null ? `${a}点以上` : `${b}点以下`)); });
   if (s.survey) p.push(s.survey === 'answered' ? 'アンケート回答済み' : 'アンケート未回答');
   return p.length ? p.join(' / ') : 'LINE登録の全員';
 }
@@ -310,11 +328,14 @@ function SegBuilder(root, onChange){
   let seg = emptySeg();
   root.innerHTML = Object.keys(LABEL).map(k => `<div class="fl"><h3>${LABEL[k]}</h3><div class="chips" data-k="${k}">${ORDER[k].map(v => `<button type="button" data-v="${esc(v)}" aria-pressed="false">${esc(v)}</button>`).join('')}</div></div>`).join('')
     + `<div class="fl rows">${RANGES.map(([k, l, u]) => `<div><h3>${l}</h3><div class="rng"><input type="number" inputmode="numeric" min="0" data-n="${k}Min" placeholder="下限" aria-label="${l}の下限">〜<input type="number" inputmode="numeric" min="0" data-n="${k}Max" placeholder="上限" aria-label="${l}の上限">${u}</div></div>`).join('')}</div>`
+    + `<div class="fl"><h3>昼・夜どちらのお客様か</h3><div class="chips" data-part></div></div>`
+    + `<div class="fl"><h3>QSCの点数(最新のアンケート・0〜100点)</h3><div class="rows">${QSC.map(([k, l]) => `<div><h3 style="font-weight:500;margin:4px 0 4px">${l}</h3><div class="rng"><input type="number" inputmode="numeric" min="0" max="100" step="5" data-n="${k}Min" placeholder="下限" aria-label="${l}の下限">〜<input type="number" inputmode="numeric" min="0" max="100" step="5" data-n="${k}Max" placeholder="上限" aria-label="${l}の上限">点</div></div>`).join('')}</div><p class="note">点数で絞ると、アンケートに答えた人だけが対象になります。例:「S 接客・提供」40点以下 → お詫びとクーポン、「また来たい」80点以上 → 新メニューのご案内。</p></div>`
     + `<div class="fl"><h3>来店翌日アンケート</h3><div class="chips" data-survey><button type="button" data-v="" aria-pressed="true">指定しない</button><button type="button" data-v="answered" aria-pressed="false">回答した人</button><button type="button" data-v="not" aria-pressed="false">回答していない人</button></div></div>`
     + `<div class="hit"><b class="num" data-hit>0</b><span>人が当てはまります</span></div><p class="who" data-who></p>`;
   const paint = () => {
     root.querySelectorAll('.chips[data-k]').forEach(box => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', seg[box.dataset.k].includes(b.dataset.v))));
     root.querySelectorAll('[data-survey] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (seg.survey || '')));
+    root.querySelector('[data-part]').innerHTML = partOpts().map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${v === (seg.part || '')}">${esc(l)}</button>`).join('');
     root.querySelectorAll('input[data-n]').forEach(i => { if (document.activeElement !== i) i.value = seg[i.dataset.n] ?? ''; });
     count();
   };
@@ -329,11 +350,13 @@ function SegBuilder(root, onChange){
     const b = e.target.closest('button[data-v]'); if (!b) return;
     const box = b.closest('.chips');
     if (box.dataset.k) { const a = seg[box.dataset.k], i = a.indexOf(b.dataset.v); i >= 0 ? a.splice(i, 1) : a.push(b.dataset.v); }
+    else if (box.hasAttribute('data-part')) seg.part = b.dataset.v;
     else seg.survey = b.dataset.v;
     paint();
   });
   root.addEventListener('input', e => { const i = e.target.closest('input[data-n]'); if (!i) return; seg[i.dataset.n] = i.value === '' ? null : Math.max(0, Math.floor(Number(i.value))); count(); });
-  return { get:() => cleanSeg(seg), set:s => { seg = cleanSeg(s); paint(); }, refresh:count };
+  paint();
+  return { get:() => cleanSeg(seg), set:s => { seg = cleanSeg(s); paint(); }, refresh:count, repaint:paint };
 }
 
 /* ===== メッセージ作成の部品 ===== */
@@ -626,7 +649,9 @@ function demo(){
   const names = ['けんた', 'Yuki', 'さとみ', 'Taro.K', 'あやか', 'ひろし', 'mai', 'りょう', 'なつみ', 'S.Ito'];
   customers = Array.from({ length:40 }, (_, i) => { const v = Math.floor(r() * 7); return { uid:'line_demo' + i, lineName:names[i % 10] + (i >= 10 ? i : ''),
     gender:pick(ORDER.gender), age:pick(ORDER.age), source:pick(ORDER.source), near:pick(ORDER.near), visits:v, spent:v * 3200,
-    createdAt:Date.now() - r() * 120 * DAY, lastVisitAt:v ? Date.now() - r() * 90 * DAY : 0, surveyAnsweredAt:r() < .4 ? 1 : 0 }; });
+    createdAt:Date.now() - r() * 120 * DAY, lastVisitAt:v ? Date.now() - r() * 90 * DAY : 0, surveyAnsweredAt:0,
+    pv:v ? (r() < .4 ? { 0:v } : r() < .7 ? { 1:v } : { 0:1, 1:v }) : {} }; });
+  customers.forEach(c => { if (r() < .5) { const sc = () => Math.round(r() * 20) * 5; c.surveyAnsweredAt = 1; c.qsc = { q:sc(), s:sc(), c:sc(), r:sc() }; } });
   segments = [{ id:'s1', name:'60日以上ご無沙汰', segment:{ ...emptySeg(), lastDaysMin:60 } }];
   campaigns = [{ id:'c1', name:'月初のおすすめ', type:'schedule', active:true, schedule:{ freq:'monthly', day:1, hour:11 }, segment:emptySeg(), message:{ text:'今月のおすすめです' }, createdAt:Date.now() - 9 * DAY },
     { id:'c2', name:'2回目来店のお礼', type:'enter', active:true, baselined:true, sent:{ line_demo1:Date.now(), line_demo2:'base' }, segment:{ ...emptySeg(), visitsMin:2 }, message:{ text:'2回目のご来店ありがとうございます' }, createdAt:Date.now() - DAY }];
@@ -657,9 +682,10 @@ if (MODE === 'fb') {
           fb.watchColl('lineLogs', l => { logs = l; renderLogs(); }, fail)
         ];
         loadQuota();
+        fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) { PARTS = st.dayparts; segNow.repaint(); segCamp.repaint(); renderCamps(); } }).catch(() => {});
       }
     } else { offs.forEach(f => f && f()); offs = []; $('#gate').hidden = false; $('#em').focus(); }
-  })).catch(() => { $('#stat').className = 'stat off'; $('#stat').textContent = '読み込めませんでした。fb.js がGitHubにあるか確認してください(v1204b)'; });
+  })).catch(() => { $('#stat').className = 'stat off'; $('#stat').textContent = '読み込めませんでした。fb.js がGitHubにあるか確認してください(v1204c)'; });
 } else { $('#stat').textContent = 'デモ表示中'; demo(); }
 </script>
 </body>
