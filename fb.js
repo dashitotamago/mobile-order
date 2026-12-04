@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1204b';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1204c';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -76,11 +76,14 @@ async function createCustomer(uid, data) {
 }
 async function updateProfile(uid, data) { await timeout(F.updateDoc(F.doc(CUSTOMERS, uid), { ...data, updatedAt: F.serverTimestamp() })); return { ok: true }; }
 /* 注文のたびに呼ぶ:来店(卓の区切り)が新しければ来店回数を1増やし、注文額を足す */
-async function recordOrder(uid, { session, amount }) {
+async function recordOrder(uid, { session, amount, part }) {
   const ref = F.doc(CUSTOMERS, uid), cur = await F.getDoc(ref).catch(() => null);
   if (!cur || !cur.exists()) return;
   const d = { spent: F.increment(Math.max(0, Math.round(amount) || 0)), updatedAt: F.serverTimestamp() };
-  if (cur.data().lastSession !== session) Object.assign(d, { visits: F.increment(1), lastSession: session, lastVisitAt: F.serverTimestamp() });
+  if (cur.data().lastSession !== session) {
+    Object.assign(d, { visits: F.increment(1), lastSession: session, lastVisitAt: F.serverTimestamp() });
+    if (Number.isInteger(part) && part >= 0 && part < 10) d['pv.' + part] = F.increment(1);   // どの営業(昼・夜)に来たか
+  }
   await timeout(F.updateDoc(ref, d)).catch(() => {});
 }
 function watchCustomers(cb, onErr) {
