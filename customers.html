@@ -119,6 +119,7 @@ tbody tr:hover{background:#ffffff08}
       <select id="fGender" aria-label="性別"></select>
       <select id="fAge" aria-label="年代"></select>
       <select id="fSource" aria-label="きっかけ"></select>
+      <select id="fNear" aria-label="近くに自宅・勤務先"></select>
       <select id="fVisit" aria-label="来店回数">
         <option value="">来店回数:すべて</option><option value="1">1回</option><option value="2">2回以上</option><option value="5">5回以上</option><option value="0">まだ注文なし</option>
       </select>
@@ -154,9 +155,10 @@ const yen = n => n0(n) + '円';
 const ymd = t => { if (!t) return '-'; const d = new Date(t); return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate(); };
 const ORDER = {
   gender:['男性', '女性', '回答しない'], age:['10代', '20代', '30代', '40代', '50代', '60代以上'],
-  source:['Instagram', 'Google検索・マップ', 'グルメサイト', '友人・知人の紹介', '通りがかり', '出汁と卵(昼)', 'その他']
+  source:['Instagram', 'Google検索・マップ', 'グルメサイト', '友人・知人の紹介', '通りがかり', '出汁と卵(昼)', 'その他'],
+  near:['家が近い', '勤務先・学校が近い', 'どちらも近い', 'どちらも近くない']
 };
-const LABEL = { gender:'性別', age:'年代', source:'知ったきっかけ' };
+const LABEL = { gender:'性別', age:'年代', source:'知ったきっかけ', near:'近くに自宅・勤務先' };
 let all = [], shown = [];
 
 /* デモ用(Firebase未設定のとき) */
@@ -164,7 +166,7 @@ function demo(){
   let seed = 3; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[Math.floor(r() * a.length)];
   const names = ['けんた', 'Yuki', 'さとみ', 'Taro.K', 'あやか', 'ひろし', 'mai', 'りょう', 'なつみ', 'S.Ito', 'こうじ', 'えり'];
   return Array.from({ length:36 }, (_, i) => { const v = Math.floor(r() * 7); return { uid:'line_demo' + i, lineName:names[i % names.length] + (i >= 12 ? i : ''), picture:'',
-    gender:pick(ORDER.gender), age:pick(ORDER.age), source:pick(ORDER.source),
+    gender:pick(ORDER.gender), age:pick(ORDER.age), source:pick(ORDER.source), near:pick(ORDER.near),
     visits:v, spent:v * (2500 + Math.floor(r() * 3000)), createdAt:Date.now() - r() * 60 * 864e5, lastVisitAt:v ? Date.now() - r() * 30 * 864e5 : 0 }; });
 }
 
@@ -172,12 +174,12 @@ function demo(){
 function fillSelects(){
   const set = (id, key, label) => { const el = $(id), cur = el.value;
     el.innerHTML = `<option value="">${label}:すべて</option>` + ORDER[key].map(v => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join(''); };
-  set('#fGender', 'gender', '性別'); set('#fAge', 'age', '年代'); set('#fSource', 'source', 'きっかけ');
+  set('#fGender', 'gender', '性別'); set('#fAge', 'age', '年代'); set('#fSource', 'source', 'きっかけ'); set('#fNear', 'near', '近く');
 }
 function filter(){
-  const q = $('#q').value.trim().toLowerCase(), g = $('#fGender').value, a = $('#fAge').value, s = $('#fSource').value, v = $('#fVisit').value;
+  const q = $('#q').value.trim().toLowerCase(), g = $('#fGender').value, a = $('#fAge').value, s = $('#fSource').value, nr = $('#fNear').value, v = $('#fVisit').value;
   shown = all.filter(c => (!q || String(c.lineName || '').toLowerCase().includes(q)) && (!g || c.gender === g) && (!a || c.age === a)
-    && (!s || c.source === s)
+    && (!s || c.source === s) && (!nr || c.near === nr)
     && (v === '' || (v === '0' ? !c.visits : v === '1' ? c.visits === 1 : (c.visits || 0) >= Number(v))));
   const key = $('#sort').value, f = { last:c => c.lastVisitAt || 0, visits:c => c.visits || 0, spent:c => c.spent || 0, created:c => c.createdAt || 0 }[key];
   shown.sort((x, y) => f(y) - f(x));
@@ -199,14 +201,14 @@ function render(){
   }).join('');
   $('#count').textContent = `${n0(shown.length)}人を表示中${shown.length !== all.length ? `(全${n0(all.length)}人)` : ''}`;
   const av = c => c.picture ? `<img class="av" src="${esc(c.picture)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : `<span class="av">${esc(String(c.lineName || '?').slice(0, 1))}</span>`;
-  $('#list').innerHTML = shown.length ? `<table><thead><tr><th>名前</th><th>性別</th><th>年代</th><th class="c-src">きっかけ</th>
+  $('#list').innerHTML = shown.length ? `<table><thead><tr><th>名前</th><th>性別</th><th>年代</th><th class="c-src">きっかけ</th><th class="c-src">近く</th>
       <th class="r">来店回数</th><th>最終来店</th><th class="r">注文額(税抜)</th><th class="c-reg">登録日</th></tr></thead>
       <tbody>${shown.map(c => `<tr data-uid="${esc(c.uid)}" tabindex="0"><td><span class="who">${av(c)}<span>${esc(c.lineName || '(名前なし)')}</span></span></td>
-        <td>${esc(c.gender || '-')}</td><td>${esc(c.age || '-')}</td><td class="c-src">${esc(c.source || '-')}</td>
+        <td>${esc(c.gender || '-')}</td><td>${esc(c.age || '-')}</td><td class="c-src">${esc(c.source || '-')}</td><td class="c-src">${esc(c.near || '-')}</td>
         <td class="r num">${n0(c.visits)}回</td><td class="num">${ymd(c.lastVisitAt)}</td><td class="r num">${yen(c.spent)}</td><td class="num c-reg">${ymd(c.createdAt)}</td></tr>`).join('')}</tbody></table>`
     : `<p class="empty">${all.length ? '条件に合う顧客はいません。' : 'まだ顧客がいません。お客様がLINEでログインして注文すると、ここに表示されます。'}</p>`;
 }
-['#q', '#fGender', '#fAge', '#fSource', '#fVisit', '#sort'].forEach(id => $(id).addEventListener('input', render));
+['#q', '#fGender', '#fAge', '#fSource', '#fNear', '#fVisit', '#sort'].forEach(id => $(id).addEventListener('input', render));
 
 /* 顧客の詳細(よく頼む商品・来店日) */
 async function openSide(uid){
@@ -237,8 +239,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#side').h
 /* CSV(Excelでそのまま開けるように先頭にBOMを付ける) */
 $('#csv').addEventListener('click', () => {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const rows = [['LINEの名前', '性別', '年代', '知ったきっかけ', '来店回数', '注文額(税抜)', '最終来店', '登録日']]
-    .concat(shown.map(c => [c.lineName, c.gender, c.age, c.source, c.visits || 0, c.spent || 0, ymd(c.lastVisitAt), ymd(c.createdAt)]));
+  const rows = [['LINEの名前', '性別', '年代', '知ったきっかけ', '近くに自宅・勤務先', '来店回数', '注文額(税抜)', '最終来店', '登録日']]
+    .concat(shown.map(c => [c.lineName, c.gender, c.age, c.source, c.near, c.visits || 0, c.spent || 0, ymd(c.lastVisitAt), ymd(c.createdAt)]));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type:'text/csv' }));
   a.download = `顧客一覧_${ymd(Date.now()).replace(/\//g, '-')}.csv`; document.body.appendChild(a); a.click(); a.remove();
