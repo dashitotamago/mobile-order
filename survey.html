@@ -68,10 +68,9 @@ const P = new URLSearchParams(location.search), LINK = { u:P.get('u') || '', v:P
 const DEMO = P.has('demo');
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-/* スライダーは0〜100を5刻み。位置に合わせて言葉と点数を出す */
+/* スライダーは0〜100を5刻み(点数は保存だけして、画面には両端と真ん中の言葉だけを出す) */
 const STEP5 = { agree:['全く思わない', 'あまり思わない', 'どちらでもない', 'やや思う', 'とても思う'], good:['非常に悪い', '悪い', 'どちらでもない', '良い', '非常に良い'] };
-const word = (ends, v) => STEP5[ends][v < 20 ? 0 : v < 40 ? 1 : v <= 60 ? 2 : v <= 80 ? 3 : 4];
-const nowText = (ends, v) => `${word(ends, v)}(${v}点)`;
+
 /* 質問(Q:料理 / S:接客・提供スピード / C:清潔感) */
 const QS = [
   { k:'revisit', t:'scale', q:'当店にまた来たいと思いますか？', ends:'agree' },
@@ -125,7 +124,7 @@ function showQ(){
   if (q.t === 'scale') {
     const v = A[q.k] ?? 50, lab = STEP5[q.ends];
     body = `<div class="scale"><input type="range" min="0" max="100" step="5" value="${v}" id="rng" aria-label="${esc(q.q)}" style="--p:${v}%">
-      <div class="ticks"><span>${lab[0]}</span><span>${lab[2]}</span><span>${lab[4]}</span></div><div class="now" id="now">${touched.has(q.k) ? esc(nowText(q.ends, v)) : ''}</div></div>`;
+      <div class="ticks"><span>${lab[0]}</span><span>${lab[2]}</span><span>${lab[4]}</span></div></div>`;
   } else if (q.t === 'choice') {
     body = `<div class="opts" role="radiogroup" aria-label="${esc(q.q)}">${q.o.map(o => `<button class="opt" role="radio" aria-checked="${A[q.k] === o}" data-o="${esc(o)}"><i></i>${esc(o)}</button>`).join('')}</div>`;
   } else {
@@ -144,11 +143,11 @@ function updateGo(){
 /* ===== 操作 ===== */
 $('main').addEventListener('input', e => {
   const q = visible()[step]; if (!q) return;
-  if (e.target.id === 'rng') { const v = Number(e.target.value); A[q.k] = v; touched.add(q.k); e.target.style.setProperty('--p', v + '%'); $('now').textContent = nowText(q.ends, v); updateGo(); }
+  if (e.target.id === 'rng') { const v = Number(e.target.value); A[q.k] = v; touched.add(q.k); e.target.style.setProperty('--p', v + '%'); updateGo(); }
   if (e.target.id === 'txt') A[q.k] = e.target.value;
 });
 /* スライダーをそのままの位置(どちらでもない)で選ぶ場合も、触れたら回答済みにする */
-$('main').addEventListener('pointerdown', e => { const q = visible()[step]; if (e.target.id === 'rng' && q) { A[q.k] = A[q.k] ?? Number(e.target.value); touched.add(q.k); $('now').textContent = nowText(q.ends, A[q.k]); updateGo(); } });
+$('main').addEventListener('pointerdown', e => { const q = visible()[step]; if (e.target.id === 'rng' && q) { A[q.k] = A[q.k] ?? Number(e.target.value); touched.add(q.k); updateGo(); } });
 $('main').addEventListener('click', e => {
   const b = e.target.closest('.opt'); if (!b) return;
   const q = visible()[step]; A[q.k] = b.dataset.o;
