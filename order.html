@@ -198,6 +198,12 @@ button:disabled{cursor:default}
 .survey fieldset{border:0;padding:0;margin:0}
 .survey legend{font-size:15px;font-weight:700;margin-bottom:8px}
 .opts{display:flex;flex-wrap:wrap;gap:8px}
+.survey legend .hint{display:block;font-size:12.5px;font-weight:500;color:var(--mute);margin-top:3px}
+.nearask{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;max-width:520px;margin:0 auto;padding:16px 16px 12px;border-radius:16px;background:var(--panel, #2c2926);box-shadow:0 10px 30px #000a;display:grid;gap:8px}
+.nearask[hidden]{display:none}
+.nearask .nq{font-size:12.5px;font-weight:700;color:var(--accent, #f6b400)}
+.nearask .ns{font-size:15.5px;font-weight:800;line-height:1.5}
+.nearask .later{justify-self:end;min-height:36px;padding:0 10px;background:none;color:var(--mute);font-size:13px;text-decoration:underline}
 .opts button{min-height:44px;padding:0 16px;border-radius:999px;background:var(--chip);color:#d9d3c7;font-weight:700;font-size:15px}
 .opts button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .consent{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:#d2ccc0;line-height:1.5}
@@ -274,10 +280,17 @@ button:disabled{cursor:default}
     <fieldset><legend>性別</legend><div class="opts" data-q="gender"></div></fieldset>
     <fieldset><legend>年代</legend><div class="opts" data-q="age"></div></fieldset>
     <fieldset><legend>このお店を知ったきっかけ</legend><div class="opts" data-q="source"></div></fieldset>
+    <fieldset><legend>お店の近くに、ご自宅やお勤め先はありますか？<small class="hint">歩いて・自転車で来られるくらいなら「近い」でOKです</small></legend><div class="opts" data-q="near"></div></fieldset>
     <label class="consent"><input type="checkbox" id="consent"> <span id="consentText"></span></label>
     <p class="err" id="surveyErr" hidden></p>
     <button class="primary" id="surveyGo" type="submit">回答してメニューを見る</button>
   </form>
+</div>
+<div class="nearask" id="nearAsk" hidden role="dialog" aria-labelledby="nearTitle">
+  <p class="nq" id="nearTitle">ひとつだけ教えてください</p>
+  <p class="ns">お店の近くに、ご自宅やお勤め先はありますか？</p>
+  <div class="opts" id="nearOpts"></div>
+  <button type="button" class="later" data-near-skip>あとで</button>
 </div>
 <div class="ended" id="closed" hidden role="dialog" aria-modal="true" aria-labelledby="closedTitle">
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5V12l3 2"/></svg>
@@ -760,7 +773,7 @@ async function lineStart(){
     step = 'customer'; const c = await fb.getCustomer(uid);
     if (!c) { lineGate('off'); return openSurvey(name, picture); }
     if ((name && name !== c.lineName) || (picture && picture !== c.picture)) fb.updateProfile(uid, { lineName:name || c.lineName || '', picture:picture || c.picture || '' }).catch(() => {});
-    lineDone();
+    lineDone();   /* 登録済みのお客様にはアンケートを出さない(新しく増えた質問も聞かない) */
   } catch (e) {
     console.error(e);
     if (LINE_REQ) lineGate('error', lineWhy(step, e));
@@ -790,7 +803,8 @@ $('#friendBtn').addEventListener('click', () => {
 const QS = {
   gender:['男性', '女性', '回答しない'],
   age:['10代', '20代', '30代', '40代', '50代', '60代以上'],
-  source:['Instagram', 'Google検索・マップ', 'グルメサイト', '友人・知人の紹介', '通りがかり', '出汁と卵(昼)', 'その他']
+  source:['Instagram', 'Google検索・マップ', 'グルメサイト', '友人・知人の紹介', '通りがかり', '出汁と卵(昼)', 'その他'],
+  near:['家が近い', '勤務先・学校が近い', 'どちらも近い', 'どちらも近くない']
 };
 const ANS = {}; let profile = {};
 function openSurvey(name, picture){
@@ -802,6 +816,20 @@ function openSurvey(name, picture){
   $('#consentText').textContent = `回答内容とLINEのお名前・プロフィール画像を、${CFG.SHOP_NAME}からのお知らせやサービス向上のために利用することに同意します。`;
   $('#survey').hidden = false; document.body.style.overflow = 'hidden';
 }
+/* 前からのお客様に「近くに自宅・勤務先があるか」だけを聞く(1タップで終わる。「あとで」なら30日は聞かない) */
+const NEAR_SKIP = 'mo_near_skip';
+function askNear(){
+  if (Date.now() - (Number(store.get(NEAR_SKIP, 0)) || 0) < 30 * 864e5) return;
+  $('#nearOpts').innerHTML = QS.near.map(v => `<button type="button" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+  $('#nearAsk').hidden = false;
+}
+$('#nearAsk').addEventListener('click', async e => {
+  if (e.target.closest('[data-near-skip]')) { store.set(NEAR_SKIP, Date.now()); $('#nearAsk').hidden = true; return; }
+  const b = e.target.closest('#nearOpts button'); if (!b) return;
+  $('#nearAsk').hidden = true;
+  try { await (await FBP).updateProfile(S.lineUid, { near:b.dataset.v }); toast('ご回答ありがとうございます'); }
+  catch (er) { store.set(NEAR_SKIP, Date.now()); }
+});
 $('#survey').addEventListener('click', e => {
   const b = e.target.closest('.opts button'); if (!b) return;
   const q = b.parentElement.dataset.q; ANS[q] = b.dataset.v;
