@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1203c';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1204a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -357,6 +357,15 @@ async function getCumResets() {
 async function addCumReset(d) { const id = rid(); await timeout(F.setDoc(F.doc(RESETS, id), { ...d, at: F.serverTimestamp(), by: staffEmail() })); return { ok: true, id }; }
 async function deleteCumReset(id) { await timeout(F.deleteDoc(F.doc(RESETS, id))); return { ok: true }; }
 
+/* 来店翌日アンケートの回答(GASが保存する)と、送った人数 */
+async function getSurveys(from, to) {
+  const s = await timeout(F.getDocs(F.query(F.collection(db, 'surveys'), F.where('at', '>=', F.Timestamp.fromMillis(from)), F.where('at', '<', F.Timestamp.fromMillis(to)))), 30000);
+  return s.docs.map(d => { const x = d.data(); return { ...x, id: d.id, at: x.at ? ms(x.at) : 0, visitAt: x.visitAt ? ms(x.visitAt) : 0 }; });
+}
+async function getSurveySent(from, to) {
+  const s = await timeout(F.getDocs(F.query(CUSTOMERS, F.where('surveySentAt', '>=', F.Timestamp.fromMillis(from)), F.where('surveySentAt', '<', F.Timestamp.fromMillis(to)))), 30000);
+  return s.docs.map(d => ({ uid: d.id, sentAt: ms(d.data().surveySentAt) }));
+}
 async function getPayments(from, to) {
   const s = await timeout(F.getDocs(F.query(PAYMENTS, F.where('at', '>=', F.Timestamp.fromMillis(from)), F.where('at', '<', F.Timestamp.fromMillis(to)))), 30000);
   return s.docs.map(d => { const x = d.data(); return { ...x, at: x.at ? ms(x.at) : 0 }; });
@@ -376,7 +385,7 @@ function watchOnline(cb) {
   addEventListener('online', f); addEventListener('offline', f); f();
 }
 
-export { VER, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
+export { VER, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
   watchTable, watchTables, addTable, deleteTable, renameTable, openTable, closeTable, newSession, watchKitchen, watchHall, setCooked,
   staffOrder, getSettings, saveSettings, setSold,
   signInLine, myUid, isLineUser, getCustomer, createCustomer, updateProfile, recordOrder, watchCustomers, customerLines,
