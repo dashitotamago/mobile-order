@@ -14,7 +14,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1203a');
+  add('modulepreload', 'fb.js?v=1204c');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -304,7 +304,7 @@ const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名�
 /* 保存先: Firebaseが設定されていればFirebase、なければGAS、どちらもなければデモ */
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1204c') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -587,7 +587,7 @@ async function sendOrder(){
   if (failed) { S.pendingId = orderId; return openCart(failed); }
   if (res.ended) return showEnded();
   if (res.ok) {
-    if (S.lineUid) FBP.then(fb => fb.recordOrder(S.lineUid, { session:S.session, amount:lines.reduce((a, l) => a + l.qty * byId(l.id).price, 0) })).catch(() => {});   /* 来店回数・注文額を顧客情報に記録 */
+    if (S.lineUid) FBP.then(fb => fb.recordOrder(S.lineUid, { session:S.session, part:S.mode, amount:lines.reduce((a, l) => a + l.qty * byId(l.id).price, 0) })).catch(() => {});   /* 来店回数・注文額を顧客情報に記録 */
     S.cart = {}; saveCart(); S.view = 'done';
     return sheet('', `<div class="done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
       <h4>注文を送信しました</h4><p>ご用意ができ次第お持ちします。</p></div>`,
@@ -692,7 +692,7 @@ const SHOP_CACHE = 'mo_shop_cache';
 function setShop(name){ const n = name || CFG.SHOP_NAME; $('#shopName').textContent = n; document.title = n + ' | ご注文'; }
 function applyMenu(list){
   /* 今の営業(昼・夜)の商品だけを出す。店名も営業ごとに切り替える */
-  const mode = typeof list.mode === 'number' ? list.mode : null;
+  const mode = typeof list.mode === 'number' ? list.mode : null; S.mode = mode;
   if ('shop' in list) { setShop(list.shop); store.set(SHOP_CACHE, list.shop || ''); }
   const menu = list.filter(m => !m.hidden && (mode == null || !Array.isArray(m.parts) || !m.parts.length || m.parts.includes(mode))).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' })), sig = JSON.stringify(menu);
   if (sig === S.sig) return;
