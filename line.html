@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#262422">
+<meta name="robots" content="noindex">
+<title>LINE配信</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+:root{
+  --bg:#1d1c1a; --bar:#262422; --panel:#322f2c; --head:#3d3a35; --chip:#45413c; --line:#57524b; --field:#211f1d;
+  --text:#f6f2e9; --sub:#d2ccc0; --mute:#a59f93; --accent:#f6b400; --accent-ink:#221b00; --alert:#ff7a5c; --good:#5cc98a; --lineg:#06c755;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;font-weight:500;
+  background:var(--bg);color:var(--text);line-height:1.5;min-height:100dvh;-webkit-tap-highlight-color:transparent;
+  padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{font:inherit;font-size:16px;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{width:100%;min-height:150px;resize:vertical;line-height:1.6}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+
+.bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--bar);box-shadow:0 1px 0 #0008}
+.bar h1{font-size:18px;font-weight:900;margin-right:auto}
+.stat{font-size:13px;color:var(--mute)}
+.stat.off{color:var(--alert);font-weight:700}
+.tabs{display:flex;gap:6px;max-width:1100px;margin:14px auto 0;padding:0 14px}
+.tabs button{min-height:44px;padding:0 18px;border-radius:10px;background:var(--panel);font-weight:700;color:var(--sub)}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+main{max-width:1100px;margin:0 auto;padding:0 14px}
+.card{background:var(--panel);border-radius:12px;padding:16px;margin-top:12px;min-width:0}
+.card h2{font-size:16px;font-weight:900}
+.card h2 small{font-size:12px;font-weight:500;color:var(--mute);margin-left:8px}
+.note{font-size:12.5px;color:var(--mute);margin-top:3px}
+.err{color:var(--alert);font-weight:700;font-size:14px}
+.ok{color:var(--good);font-weight:700;font-size:14px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+
+/* 絞り込み */
+.fl{margin-top:14px}
+.fl h3{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:38px;padding:0 13px;border-radius:999px;background:var(--chip);font-size:14px;color:var(--sub)}
+.chips button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.rng{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;color:var(--sub)}
+.rng input{width:92px;min-height:40px}
+.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 20px}
+.hit{display:flex;align-items:baseline;gap:8px;margin-top:16px;padding:12px 14px;border-radius:10px;background:var(--head)}
+.hit b{font-size:30px;font-weight:900;line-height:1}
+.hit span{font-size:13px;color:var(--mute)}
+.who{font-size:12.5px;color:var(--mute);margin-top:6px;word-break:break-all}
+.segbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.segbar select{min-height:40px;max-width:100%}
+.btn{min-height:40px;padding:0 14px;border-radius:9px;background:var(--chip);font-weight:700;font-size:14px}
+.btn.del{color:var(--alert)}
+.primary{min-height:50px;padding:0 24px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:900}
+.go{min-height:52px;padding:0 24px;border-radius:10px;background:var(--lineg);color:#fff;font-weight:900;font-size:16px}
+
+/* メッセージ作成 */
+.imgbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.imgbox img{width:84px;height:84px;object-fit:cover;border-radius:8px;background:var(--chip)}
+.cnt{font-size:12px;color:var(--mute);text-align:right;margin-top:2px}
+.phone{background:#8aa3c4;border-radius:14px;padding:16px 12px;min-height:220px;margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.phone .row{display:flex;gap:8px;align-items:flex-start}
+.phone .ic{flex:none;width:34px;height:34px;border-radius:50%;background:#fff;color:#333;display:grid;place-items:center;font-size:11px;font-weight:900}
+.phone .bub{background:#fff;color:#111;border-radius:16px;padding:9px 12px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-width:78%}
+.phone .pic{max-width:62%;border-radius:14px;display:block}
+.phone .empty{color:#fff;font-size:13px;opacity:.8;margin:auto}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.test{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.test select{min-height:40px;max-width:220px}
+.quota{font-size:13px;color:var(--sub)}
+.quota b{font-size:16px}
+.quota.warn{color:var(--alert);font-weight:700}
+
+/* 自動配信 */
+.camp{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:14px 0;border-bottom:1px solid #ffffff12}
+.camp:last-child{border-bottom:0}
+.camp .nm{font-weight:900;font-size:15.5px}
+.camp .meta{font-size:13px;color:var(--mute)}
+.camp .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--sub);margin-right:6px;vertical-align:1px}
+.sw{position:relative;width:52px;height:30px;border-radius:999px;background:var(--chip);flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--mute);transition:transform .15s}
+.sw[aria-checked="true"]{background:var(--lineg)}
+.sw[aria-checked="true"]::after{transform:translateX(22px);background:#fff}
+.empty{padding:26px 0;text-align:center;color:var(--mute);font-size:14px}
+.typesel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.typesel button{text-align:left;padding:12px 14px;border-radius:10px;background:var(--chip);border:2px solid transparent}
+.typesel button b{display:block;font-size:15px}
+.typesel button span{font-size:12.5px;color:var(--mute)}
+.typesel button[aria-pressed="true"]{border-color:var(--accent);background:var(--head)}
+.sched{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-size:14.5px}
+.sched select,.sched input{min-height:42px}
+label.ck{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-top:10px;cursor:pointer}
+label.ck input{width:20px;height:20px;margin-top:2px;flex:none}
+input.full{width:100%}
+
+/* 履歴 */
+.tblwrap{overflow-x:auto;margin:10px -16px 0;padding:0 16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:12px;font-weight:700;color:var(--mute);text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #ffffff10;vertical-align:top}
+td.r,th.r{text-align:right;white-space:nowrap}
+td.t{max-width:28em;color:var(--sub);font-size:13px;white-space:pre-wrap;word-break:break-word}
+
+.sheet{position:fixed;inset:0;z-index:30;background:#000b;display:flex;justify-content:flex-end}
+.sheet .in{width:min(760px,100%);height:100%;overflow-y:auto;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 16px calc(30px + env(safe-area-inset-bottom))}
+.sheet header{display:flex;align-items:center;gap:10px}
+.sheet header h2{font-size:19px;font-weight:900;margin-right:auto}
+.sheet header button.x{width:46px;height:46px;font-size:22px;color:var(--mute)}
+.dlg{position:fixed;inset:0;z-index:50;background:#000b;display:grid;place-items:center;padding:20px}
+.dlg .in{background:var(--panel);border-radius:14px;padding:20px;width:min(420px,100%);display:grid;gap:12px}
+.dlg h3{font-size:18px;font-weight:900}
+.dlg p{font-size:14.5px;color:var(--sub);white-space:pre-wrap}
+.dlg .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:#000d;color:#fff;padding:12px 18px;border-radius:10px;font-weight:700;font-size:14.5px;max-width:90vw}
+
+.gate{position:fixed;inset:0;z-index:40;display:grid;place-content:center;gap:12px;padding:24px;background:var(--bg)}
+.gate h2{font-size:22px;font-weight:900}
+.gate p{font-size:14px;color:var(--mute);max-width:24em}
+.gate input{width:min(320px,80vw)}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <h1 id="title">LINE配信</h1>
+  <p class="quota" id="quota"></p>
+  <p class="stat" id="stat"></p>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-tab="now">今すぐ配信</button>
+  <button role="tab" aria-selected="false" data-tab="auto">自動配信</button>
+  <button role="tab" aria-selected="false" data-tab="log">配信履歴</button>
+</nav>
+
+<main>
+  <!-- 今すぐ配信 -->
+  <section id="tab-now">
+    <div class="grid2">
+      <div class="card">
+        <h2>送る相手を絞り込む<small>何も選ばなければ、LINEで登録した全員</small></h2>
+        <div id="segNow"></div>
+        <div class="segbar">
+          <select id="segPick" aria-label="保存したセグメント"></select>
+          <button class="btn" id="segSave">この条件を保存</button>
+          <button class="btn del" id="segDel" hidden>削除</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>送る内容</h2>
+        <div id="msgNow"></div>
+        <div class="test">
+          <select id="testTo" aria-label="試し送りの相手"></select>
+          <button class="btn" id="testGo">試しに送る</button>
+        </div>
+        <p class="note">まず自分のLINEに試し送りして、見え方を確かめてください(1通として数えられます)。</p>
+        <div class="actions">
+          <button class="go" id="sendGo">絞り込んだ人に送る</button>
+          <span class="err" id="sendErr" hidden></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 自動配信 -->
+  <section id="tab-auto" hidden>
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <h2 style="margin-right:auto">自動配信</h2>
+        <button class="primary" id="campNew">＋ 自動配信を作る</button>
+      </div>
+      <p class="note">「定期配信」は決めた日時に、そのとき条件に当てはまる人へ送ります。「新しく当てはまった人に送る」は、条件に当てはまった人へ1人1回だけ送ります。どちらも1時間ごとに確認して送ります(数十分ずれることがあります)。</p>
+      <div id="campList"></div>
+    </div>
+  </section>
+
+  <!-- 履歴 -->
+  <section id="tab-log" hidden>
+    <div class="card">
+      <h2>配信履歴<small>新しい順・直近200件</small></h2>
+      <div class="tblwrap" id="logList"></div>
+    </div>
+  </section>
+</main>
+
+<!-- 自動配信の編集 -->
+<div class="sheet" id="campSheet" hidden role="dialog" aria-modal="true" aria-labelledby="campTitle">
+  <div class="in">
+    <header><h2 id="campTitle">自動配信を作る</h2><button class="x" data-close aria-label="閉じる">✕</button></header>
+    <div class="card">
+      <h2>名前</h2>
+      <input class="full" id="cName" maxlength="40" placeholder="例:ご無沙汰のお客様へクーポン" style="margin-top:8px">
+      <h2 style="margin-top:16px">配信の種類</h2>
+      <div class="typesel" id="cType">
+        <button data-v="schedule" aria-pressed="true"><b>定期配信</b><span>毎月・毎週・指定日に送る</span></button>
+        <button data-v="enter" aria-pressed="false"><b>新しく当てはまった人に送る</b><span>条件に入った人へ1人1回だけ</span></button>
+      </div>
+      <div id="cSched">
+        <div class="sched">
+          <select id="cFreq" aria-label="くり返し">
+            <option value="monthly">毎月</option><option value="weekly">毎週</option><option value="once">1回だけ</option>
+          </select>
+          <select id="cDay" aria-label="日"></select>
+          <select id="cWd" aria-label="曜日"><option value="0">日曜日</option><option value="1">月曜日</option><option value="2">火曜日</option><option value="3">水曜日</option><option value="4">木曜日</option><option value="5">金曜日</option><option value="6">土曜日</option></select>
+          <input type="date" id="cDate" aria-label="日付">
+          <select id="cHour" aria-label="時刻"></select>
+        </div>
+        <p class="note" id="cNext"></p>
+      </div>
+      <div id="cEnter" hidden>
+        <label class="ck"><input type="checkbox" id="cExisting"><span>今すでに当てはまっている人にも送る<br><small class="note">チェックしないと、これから新しく当てはまった人だけに送ります。</small></span></label>
+        <p class="note">例:「来店2回以上」にすると、2回目に来店した翌時間帯にお礼を送れます。「最終来店から60日以上」にすると、来店が途絶えた人に自動で送れます。</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>送る相手</h2>
+      <div class="segbar"><select id="cSegPick" aria-label="保存したセグメントから読み込む"></select></div>
+      <div id="segCamp"></div>
+    </div>
+    <div class="card">
+      <h2>送る内容</h2>
+      <div id="msgCamp"></div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="campSave">保存して有効にする</button>
+      <button class="btn del" id="campDel" hidden>この自動配信を削除</button>
+      <span class="err" id="campErr" hidden></span>
+    </div>
+  </div>
+</div>
+
+<div class="dlg" id="dlg" hidden role="dialog" aria-modal="true">
+  <div class="in"><h3 id="dlgT"></h3><p id="dlgP"></p><div class="acts" id="dlgA"></div></div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<div class="gate" id="gate" hidden>
+  <h2>LINE配信</h2>
+  <p>スタッフ用アカウントでログインしてください。</p>
+  <input type="email" id="em" autocomplete="username" placeholder="スタッフ用メールアドレス" aria-label="メールアドレス">
+  <input type="password" id="pw" autocomplete="current-password" placeholder="パスワード" aria-label="パスワード">
+  <p class="err" id="gateErr" hidden></p>
+  <button class="primary" id="gateGo" style="justify-self:start">ログイン</button>
+</div>
+
+<script>
+const CFG = Object.assign({ FIREBASE:null, GAS_URL:'', SHOP_NAME:'お店の名前' }, window.MO_CONFIG || {});
+const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : 'demo';
+const FBP = MODE === 'fb' ? import('./fb.js?v=1204b') : null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const n0 = n => Math.round(Number(n) || 0).toLocaleString('ja-JP');
+const DAY = 864e5;
+const fmt = t => { if (!t) return '-'; const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const ORDER = {
+  gender:['男性', '女性', '回答しない'], age:['10代', '20代', '30代', '40代', '50代', '60代以上'],
+  source:['Instagram', 'Google検索・マップ', 'グルメサイト', '友人・知人の紹介', '通りがかり', '出汁と卵(昼)', 'その他'],
+  near:['家が近い', '勤務先・学校が近い', 'どちらも近い', 'どちらも近くない']
+};
+const LABEL = { gender:'性別', age:'年代', source:'知ったきっかけ', near:'近くに自宅・勤務先' };
+const RANGES = [
+  ['visits', '来店回数', '回'], ['lastDays', '最後の来店から', '日'], ['regDays', '登録してから', '日'], ['spent', '注文額の合計', '円']
+];
+const NUMKEYS = RANGES.flatMap(([k]) => [k + 'Min', k + 'Max']);
+let customers = [], segments = [], campaigns = [], logs = [], quota = null;
+
+/* ===== 条件に当てはまるか(GASの segMatch_ と同じ) ===== */
+function emptySeg(){ const s = { gender:[], age:[], source:[], near:[], survey:'' }; NUMKEYS.forEach(k => { s[k] = null; }); return s; }
+function cleanSeg(s){ const o = emptySeg(); Object.keys(o).forEach(k => { if (s && s[k] !== undefined && s[k] !== '') o[k] = Array.isArray(o[k]) ? [...(s[k] || [])] : s[k]; }); return o; }
+function segMatch(seg, c, now){
+  const inL = (arr, v) => !arr || !arr.length || arr.includes(v);
+  const has = v => v !== '' && v !== null && v !== undefined;
+  const num = (v, mn, mx) => (!has(mn) || v >= Number(mn)) && (!has(mx) || v <= Number(mx));
+  if (!/^line_/.test(c.uid || '') || c.consent === false) return false;
+  if (!inL(seg.gender, c.gender) || !inL(seg.age, c.age) || !inL(seg.source, c.source) || !inL(seg.near, c.near)) return false;
+  if (!num(Number(c.visits) || 0, seg.visitsMin, seg.visitsMax) || !num(Number(c.spent) || 0, seg.spentMin, seg.spentMax)) return false;
+  if (has(seg.lastDaysMin) || has(seg.lastDaysMax)) {
+    if (!c.lastVisitAt) return false;
+    if (!num(Math.floor((now - c.lastVisitAt) / DAY), seg.lastDaysMin, seg.lastDaysMax)) return false;
+  }
+  if (!num(c.createdAt ? Math.floor((now - c.createdAt) / DAY) : 0, seg.regDaysMin, seg.regDaysMax)) return false;
+  if (seg.survey === 'answered' && !c.surveyAnsweredAt) return false;
+  if (seg.survey === 'not' && c.surveyAnsweredAt) return false;
+  return true;
+}
+const matchList = seg => { const now = Date.now(); return customers.filter(c => segMatch(seg, c, now)); };
+function segText(s){
+  const p = [];
+  Object.keys(LABEL).forEach(k => { if (s[k] && s[k].length) p.push(s[k].join('・')); });
+  RANGES.forEach(([k, l, u]) => { const a = s[k + 'Min'], b = s[k + 'Max']; if (a == null && b == null) return;
+    p.push(l + (a != null && b != null ? `${n0(a)}〜${n0(b)}${u}` : a != null ? `${n0(a)}${u}以上` : `${n0(b)}${u}以下`)); });
+  if (s.survey) p.push(s.survey === 'answered' ? 'アンケート回答済み' : 'アンケート未回答');
+  return p.length ? p.join(' / ') : 'LINE登録の全員';
+}
+
+/* ===== 絞り込みの部品(今すぐ配信と自動配信で使い回す) ===== */
+function SegBuilder(root, onChange){
+  let seg = emptySeg();
+  root.innerHTML = Object.keys(LABEL).map(k => `<div class="fl"><h3>${LABEL[k]}</h3><div class="chips" data-k="${k}">${ORDER[k].map(v => `<button type="button" data-v="${esc(v)}" aria-pressed="false">${esc(v)}</button>`).join('')}</div></div>`).join('')
+    + `<div class="fl rows">${RANGES.map(([k, l, u]) => `<div><h3>${l}</h3><div class="rng"><input type="number" inputmode="numeric" min="0" data-n="${k}Min" placeholder="下限" aria-label="${l}の下限">〜<input type="number" inputmode="numeric" min="0" data-n="${k}Max" placeholder="上限" aria-label="${l}の上限">${u}</div></div>`).join('')}</div>`
+    + `<div class="fl"><h3>来店翌日アンケート</h3><div class="chips" data-survey><button type="button" data-v="" aria-pressed="true">指定しない</button><button type="button" data-v="answered" aria-pressed="false">回答した人</button><button type="button" data-v="not" aria-pressed="false">回答していない人</button></div></div>`
+    + `<div class="hit"><b class="num" data-hit>0</b><span>人が当てはまります</span></div><p class="who" data-who></p>`;
+  const paint = () => {
+    root.querySelectorAll('.chips[data-k]').forEach(box => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', seg[box.dataset.k].includes(b.dataset.v))));
+    root.querySelectorAll('[data-survey] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (seg.survey || '')));
+    root.querySelectorAll('input[data-n]').forEach(i => { if (document.activeElement !== i) i.value = seg[i.dataset.n] ?? ''; });
+    count();
+  };
+  const count = () => {
+    const list = matchList(seg);
+    root.querySelector('[data-hit]').textContent = n0(list.length);
+    const names = list.slice(0, 12).map(c => c.lineName || '(名前なし)');
+    root.querySelector('[data-who]').textContent = names.length ? names.join('、') + (list.length > 12 ? ` ほか${n0(list.length - 12)}人` : '') : '';
+    onChange && onChange(list);
+  };
+  root.addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]'); if (!b) return;
+    const box = b.closest('.chips');
+    if (box.dataset.k) { const a = seg[box.dataset.k], i = a.indexOf(b.dataset.v); i >= 0 ? a.splice(i, 1) : a.push(b.dataset.v); }
+    else seg.survey = b.dataset.v;
+    paint();
+  });
+  root.addEventListener('input', e => { const i = e.target.closest('input[data-n]'); if (!i) return; seg[i.dataset.n] = i.value === '' ? null : Math.max(0, Math.floor(Number(i.value))); count(); });
+  return { get:() => cleanSeg(seg), set:s => { seg = cleanSeg(s); paint(); }, refresh:count };
+}
+
+/* ===== メッセージ作成の部品 ===== */
+function MsgBuilder(root){
+  let image = null;
+  root.innerHTML = `<textarea maxlength="5000" placeholder="例:いつもありがとうございます。今月は○○をご用意しました…" aria-label="メッセージ" style="margin-top:10px"></textarea><p class="cnt"><span data-c>0</span>/5000文字</p>
+    <div class="imgbox"><img data-img alt="" hidden><button type="button" class="btn" data-up>画像を選ぶ</button><button type="button" class="btn del" data-rm hidden>画像を外す</button><span class="note" data-st></span><input type="file" accept="image/*" hidden data-file></div>
+    <p class="note">画像は自動で縮小されます。横1040px程度の正方形か縦長がおすすめ。画像とメッセージは続けて届きます。画像を付けても1人1通として数えられます。</p>
+    <div class="phone" data-ph></div>`;
+  const ta = root.querySelector('textarea'), file = root.querySelector('[data-file]');
+  const paint = () => {
+    root.querySelector('[data-c]').textContent = ta.value.length;
+    const im = root.querySelector('[data-img]'); im.hidden = !image; if (image) im.src = image.preview;
+    root.querySelector('[data-rm]').hidden = !image;
+    const ic = `<span class="ic">${esc((CFG.SHOP_NAME || '店').slice(0, 2))}</span>`;
+    const parts = [];
+    if (image) parts.push(`<div class="row">${ic}<img class="pic" src="${esc(image.preview)}" alt=""></div>`);
+    if (ta.value.trim()) parts.push(`<div class="row">${image ? '<span style="width:34px;flex:none"></span>' : ic}<div class="bub">${esc(ta.value)}</div></div>`);
+    root.querySelector('[data-ph]').innerHTML = parts.join('') || '<p class="empty">ここにLINEでの見え方が出ます</p>';
+  };
+  ta.addEventListener('input', paint);
+  root.querySelector('[data-up]').addEventListener('click', () => file.click());
+  root.querySelector('[data-rm]').addEventListener('click', () => { image = null; paint(); });
+  file.addEventListener('change', async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    const st = root.querySelector('[data-st]'); st.className = 'note'; st.textContent = '画像を保存しています…';
+    try {
+      const data = await shrink(f, 1600);
+      const r = await gas({ action:'uploadImage', mime:'image/jpeg', data });
+      if (!r.ok) throw new Error(r.error || '保存できませんでした');
+      const lh = /googleusercontent\.com/.test(r.url), base = r.url.replace(/=w\d+$/, '');
+      image = lh ? { url:base + '=w1600', preview:base + '=w600' } : { url:r.url, preview:r.url };
+      st.textContent = ''; paint();
+    } catch (e) { st.className = 'err'; st.textContent = '画像を保存できませんでした(' + e.message + ')'; }
+  });
+  paint();
+  return {
+    get:() => ({ text:ta.value.trim(), image:image ? { ...image } : null }),
+    set:m => { ta.value = (m && m.text) || ''; image = m && m.image && m.image.url ? { ...m.image } : null; paint(); },
+    empty:() => !ta.value.trim() && !image,
+    clear:() => { ta.value = ''; image = null; paint(); }
+  };
+}
+function shrink(file, max){
+  return new Promise((ok, ng) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.86).split(',')[1]);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); ng(new Error('画像を読み込めませんでした')); };
+    im.src = url;
+  });
+}
+
+/* ===== GAS ===== */
+async function gas(body){
+  if (MODE !== 'fb') { await new Promise(r => setTimeout(r, 400)); return body.action === 'uploadImage' ? { ok:true, url:'data:image/jpeg;base64,' + body.data } : body.action === 'lineQuota' ? { ok:true, type:'limited', limit:200, used:37 } : { ok:true, count:3, target:3 }; }
+  if (!CFG.GAS_URL) return { ok:false, error:'config.js に GAS_URL がありません' };
+  const fb = await FBP;
+  const r = await fetch(CFG.GAS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ ...body, idToken:await fb.idToken() }) });
+  const j = await r.json().catch(() => null);
+  return j || { ok:false, error:'GASから返事がありません。最新のCode-gs.txtを貼り付けて「新しいデプロイ」をしてください' };
+}
+function remaining(){ return quota && quota.limit != null ? Math.max(0, quota.limit - quota.used) : null; }
+async function loadQuota(){
+  const el = $('#quota');
+  try {
+    const r = await gas({ action:'lineQuota' });
+    if (!r.ok) { el.className = 'quota warn'; el.textContent = r.error || '送信数を確認できません'; return; }
+    quota = r;
+    if (r.limit == null) { el.className = 'quota'; el.innerHTML = `今月の送信 <b class="num">${n0(r.used)}</b>通(上限なし)`; return; }
+    const left = remaining();
+    el.className = 'quota' + (left < 20 ? ' warn' : '');
+    el.innerHTML = `今月あと <b class="num">${n0(left)}</b>通 <span style="color:var(--mute)">(${n0(r.used)}/${n0(r.limit)})</span>`;
+  } catch (e) { el.className = 'quota warn'; el.textContent = '送信数を確認できません'; }
+}
+
+/* ===== 小物 ===== */
+function toast(t){ const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3200); }
+function ask(title, body, okLabel, danger){
+  return new Promise(res => {
+    $('#dlgT').textContent = title; $('#dlgP').textContent = body;
+    $('#dlgA').innerHTML = `<button class="btn" data-a="0">やめる</button><button class="${danger ? 'btn del' : 'go'}" data-a="1" style="min-height:46px">${esc(okLabel)}</button>`;
+    $('#dlg').hidden = false;
+    $('#dlgA').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; $('#dlg').hidden = true; res(b.dataset.a === '1'); };
+  });
+}
+function prompt2(title, def){
+  return new Promise(res => {
+    $('#dlgT').textContent = title; $('#dlgP').innerHTML = `<input class="full" id="dlgIn" maxlength="40" value="${esc(def || '')}">`;
+    $('#dlgA').innerHTML = `<button class="btn" data-a="0">やめる</button><button class="primary" data-a="1" style="min-height:46px">保存</button>`;
+    $('#dlg').hidden = false; setTimeout(() => $('#dlgIn').focus(), 30);
+    $('#dlgA').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; const v = $('#dlgIn').value.trim(); $('#dlg').hidden = true; res(b.dataset.a === '1' ? v : null); };
+  });
+}
+
+/* ===== 今すぐ配信 ===== */
+const segNow = SegBuilder($('#segNow'), list => { $('#sendGo').textContent = `絞り込んだ ${n0(list.length)}人に送る`; $('#sendGo').disabled = !list.length; });
+const msgNow = MsgBuilder($('#msgNow'));
+function renderSegPicks(){
+  const opts = '<option value="">保存したセグメントを読み込む</option>' + segments.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  const cur = $('#segPick').value; $('#segPick').innerHTML = opts; $('#segPick').value = segments.some(s => s.id === cur) ? cur : '';
+  $('#segDel').hidden = !$('#segPick').value;
+  $('#cSegPick').innerHTML = opts;
+}
+$('#segPick').addEventListener('change', () => { const s = segments.find(x => x.id === $('#segPick').value); if (s) segNow.set(s.segment); $('#segDel').hidden = !s; });
+$('#segSave').addEventListener('click', async () => {
+  const cur = segments.find(x => x.id === $('#segPick').value);
+  const name = await prompt2('セグメントの名前', cur ? cur.name : ''); if (!name) return;
+  const same = segments.find(x => x.name === name);
+  try {
+    const r = MODE === 'fb' ? await (await FBP).putDoc('segments', same ? same.id : '', { name, segment:segNow.get() }) : (segments.push({ id:'d' + Date.now(), name, segment:segNow.get() }), { ok:true, id:segments.at(-1).id });
+    renderSegPicks(); $('#segPick').value = r.id; $('#segDel').hidden = false; toast('保存しました');
+  } catch (e) { toast('保存できませんでした'); }
+});
+$('#segDel').addEventListener('click', async () => {
+  const s = segments.find(x => x.id === $('#segPick').value); if (!s) return;
+  if (!await ask('セグメントを削除', `「${s.name}」を削除します。自動配信の条件は消えません。`, '削除する', true)) return;
+  if (MODE === 'fb') await (await FBP).removeDoc('segments', s.id); else segments = segments.filter(x => x !== s);
+  $('#segPick').value = ''; renderSegPicks();
+});
+function renderTestTo(){
+  const el = $('#testTo'), cur = el.value || localStorage_get('lineTestTo');
+  const list = customers.filter(c => /^line_/.test(c.uid)).sort((a, b) => String(a.lineName || '').localeCompare(String(b.lineName || ''), 'ja'));
+  el.innerHTML = '<option value="">試し送りする相手</option>' + list.map(c => `<option value="${esc(c.uid)}">${esc(c.lineName || c.uid)}</option>`).join('');
+  if (list.some(c => c.uid === cur)) el.value = cur;
+}
+function localStorage_get(k){ try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function localStorage_set(k, v){ try { localStorage.setItem(k, v); } catch (e) { /* 保存できなくても動く */ } }
+$('#testGo').addEventListener('click', async () => {
+  const uid = $('#testTo').value; if (!uid) { toast('試し送りする相手を選んでください'); return; }
+  if (msgNow.empty()) { toast('メッセージか画像を入れてください'); return; }
+  localStorage_set('lineTestTo', uid);
+  $('#testGo').disabled = true;
+  const r = await gas({ action:'lineTest', uid, message:msgNow.get() }).catch(() => ({ ok:false, error:'通信できませんでした' }));
+  $('#testGo').disabled = false;
+  toast(r.ok ? '試しに送りました。LINEを確認してください' : r.error); if (r.ok) loadQuota();
+});
+$('#sendGo').addEventListener('click', async () => {
+  const err = $('#sendErr'); err.hidden = true;
+  const seg = segNow.get(), m = msgNow.get(), list = matchList(seg);
+  if (msgNow.empty()) { err.textContent = 'メッセージか画像を入れてください。'; err.hidden = false; return; }
+  if (!list.length) { err.textContent = '当てはまるお客様がいません。'; err.hidden = false; return; }
+  const need = list.length, left = remaining();
+  let body = `${n0(list.length)}人に送ります(${segText(seg)})。\n1人1通、合計${n0(need)}通として数えられます。`;
+  if (left != null) body += `\n今月の残り:${n0(left)}通` + (need > left ? '\n\n⚠ 残りが足りません。送れない人が出ます。' : '');
+  body += '\n\n送ったあとは取り消せません。';
+  if (!await ask('この内容で送りますか?', body, '送る')) return;
+  $('#sendGo').disabled = true; $('#sendGo').textContent = '送っています…';
+  const name = (segments.find(x => x.id === $('#segPick').value) || {}).name || segText(seg);
+  const r = await gas({ action:'lineSend', segment:seg, message:m, name }).catch(() => ({ ok:false, error:'通信できませんでした' }));
+  segNow.refresh();
+  if (!r.ok) { err.textContent = r.error; err.hidden = false; return; }
+  toast(`${n0(r.count)}人に送りました`); msgNow.clear(); loadQuota();
+});
+
+/* ===== 自動配信 ===== */
+const segCamp = SegBuilder($('#segCamp'));
+const msgCamp = MsgBuilder($('#msgCamp'));
+let editing = null, cType = 'schedule';
+$('#cDay').innerHTML = Array.from({ length:28 }, (_, i) => `<option value="${i + 1}">${i + 1}日</option>`).join('') + '<option value="0">月末</option>';
+$('#cHour').innerHTML = Array.from({ length:24 }, (_, h) => `<option value="${h}">${h}時ごろ</option>`).join('');
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+/* 次に送る予定(GASの dueAt_ と同じ考え方で、未来側を出す) */
+function nextAt(sch, from){
+  const h = Number(sch.hour) || 0, d = new Date(from);
+  if (sch.freq === 'once') return sch.at && sch.at > from - DAY ? sch.at : 0;
+  if (sch.freq === 'weekly') { for (let i = 0; i < 8; i++) { const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, h); if (t.getDay() === Number(sch.weekday) && t > from) return +t; } return 0; }
+  for (let i = 0; i < 3; i++) {
+    const y = d.getFullYear(), m = d.getMonth() + i, last = new Date(y, m + 1, 0).getDate(), day = Number(sch.day) || 0;
+    const t = new Date(y, m, day <= 0 ? last : Math.min(day, last), h); if (t > from) return +t;
+  }
+  return 0;
+}
+function schText(s){
+  if (!s) return '';
+  const h = `${Number(s.hour) || 0}時ごろ`;
+  if (s.freq === 'weekly') return `毎週${WD[Number(s.weekday) || 0]}曜日 ${h}`;
+  if (s.freq === 'once') { const d = new Date(s.at || 0); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${h}(1回だけ)`; }
+  return `毎月${Number(s.day) ? s.day + '日' : '月末'} ${h}`;
+}
+function readSched(){
+  const freq = $('#cFreq').value, hour = Number($('#cHour').value);
+  const s = { freq, hour, day:Number($('#cDay').value), weekday:Number($('#cWd').value), at:null };
+  if (freq === 'once' && $('#cDate').value) { const [y, m, d] = $('#cDate').value.split('-').map(Number); s.at = +new Date(y, m - 1, d, hour); }
+  return s;
+}
+function paintType(){
+  $('#cType').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === cType));
+  $('#cSched').hidden = cType !== 'schedule'; $('#cEnter').hidden = cType !== 'enter';
+  const f = $('#cFreq').value; $('#cDay').hidden = f !== 'monthly'; $('#cWd').hidden = f !== 'weekly'; $('#cDate').hidden = f !== 'once';
+  const s = readSched(), n = nextAt(s, Date.now());
+  $('#cNext').textContent = f === 'once' && !s.at ? '日付を選んでください' : n ? `次は ${new Date(n).toLocaleString('ja-JP', { month:'numeric', day:'numeric', weekday:'short', hour:'numeric' })}ごろに送ります` : 'その日時はもう過ぎています';
+}
+$('#cType').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) { cType = b.dataset.v; paintType(); } });
+['#cFreq', '#cDay', '#cWd', '#cDate', '#cHour'].forEach(id => $(id).addEventListener('change', paintType));
+$('#cSegPick').addEventListener('change', () => { const s = segments.find(x => x.id === $('#cSegPick').value); if (s) segCamp.set(s.segment); $('#cSegPick').value = ''; });
+function openCamp(c){
+  editing = c || null;
+  $('#campTitle').textContent = c ? '自動配信を編集' : '自動配信を作る';
+  $('#cName').value = c ? c.name || '' : '';
+  cType = c ? c.type : 'schedule';
+  const s = (c && c.schedule) || { freq:'monthly', day:1, hour:11, weekday:1 };
+  $('#cFreq').value = s.freq || 'monthly'; $('#cDay').value = String(s.day ?? 1); $('#cWd').value = String(s.weekday ?? 1); $('#cHour').value = String(s.hour ?? 11);
+  if (s.at) { const d = new Date(s.at); $('#cDate').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; } else $('#cDate').value = '';
+  $('#cExisting').checked = !!(c && c.sendExisting); $('#cExisting').disabled = !!(c && c.baselined);
+  segCamp.set(c ? c.segment : emptySeg()); msgCamp.set(c ? c.message : null);
+  $('#campDel').hidden = !c; $('#campErr').hidden = true; $('#cType').querySelectorAll('button').forEach(b => { b.disabled = !!c; });
+  paintType(); $('#campSheet').hidden = false; $('#campSheet .in').scrollTop = 0;
+}
+$('#campNew').addEventListener('click', () => openCamp(null));
+$('#campSheet').addEventListener('click', e => { if (e.target === $('#campSheet') || e.target.closest('[data-close]')) $('#campSheet').hidden = true; });
+$('#campSave').addEventListener('click', async () => {
+  const er = $('#campErr'); er.hidden = true;
+  const name = $('#cName').value.trim(), m = msgCamp.get(), sch = readSched();
+  const bad = !name ? '名前を入れてください。' : msgCamp.empty() ? 'メッセージか画像を入れてください。' : cType === 'schedule' && sch.freq === 'once' && !sch.at ? '日付を選んでください。' : '';
+  if (bad) { er.textContent = bad; er.hidden = false; return; }
+  const data = { name, type:cType, segment:segCamp.get(), message:{ text:m.text, image:m.image }, active:true };
+  if (cType === 'schedule') { const old = editing && editing.schedule; data.schedule = sch; if (!old || JSON.stringify(old) !== JSON.stringify(sch) || !editing.active) data.schedSetAt = Date.now(); }
+  else if (!editing) { data.sendExisting = $('#cExisting').checked; data.baselined = false; data.sent = {}; }
+  try {
+    if (MODE === 'fb') await (await FBP).putDoc('campaigns', editing ? editing.id : '', data);
+    else if (editing) Object.assign(editing, data); else campaigns.push({ id:'d' + Date.now(), createdAt:Date.now(), ...data });
+    $('#campSheet').hidden = true; toast('保存しました'); renderCamps();
+  } catch (e) { er.textContent = '保存できませんでした。firestore.rules を更新したか確認してください。'; er.hidden = false; }
+});
+$('#campDel').addEventListener('click', async () => {
+  if (!editing || !await ask('自動配信を削除', `「${editing.name}」を削除します。`, '削除する', true)) return;
+  if (MODE === 'fb') await (await FBP).removeDoc('campaigns', editing.id); else campaigns = campaigns.filter(x => x !== editing);
+  $('#campSheet').hidden = true; renderCamps();
+});
+function renderCamps(){
+  const el = $('#campList');
+  if (!campaigns.length) { el.innerHTML = '<p class="empty">まだありません。「＋ 自動配信を作る」から登録してください。</p>'; return; }
+  const list = [...campaigns].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  el.innerHTML = list.map(c => {
+    const hit = matchList(c.segment || {}).length;
+    let when;
+    if (c.type === 'enter') {
+      const sent = Object.values(c.sent || {}).filter(v => v !== 'base').length;
+      when = `<span class="tag">新しく当てはまった人</span>今の該当 ${n0(hit)}人・これまでに${n0(sent)}人へ送信` + (c.baselined ? '' : c.sendExisting ? '(次の確認で今の該当者にも送ります)' : '(次の確認で今の該当者を記録し、以降の新しい人に送ります)');
+    } else {
+      const n = c.active ? nextAt(c.schedule || {}, Math.max(Date.now(), (c.lastRunAt || 0) + 3600e3)) : 0;
+      when = `<span class="tag">定期</span>${esc(schText(c.schedule))}・今の該当 ${n0(hit)}人` + (n ? `・次回 ${fmt(n)}` : '');
+    }
+    return `<div class="camp"><button class="sw" role="switch" aria-checked="${!!c.active}" data-tog="${esc(c.id)}" aria-label="${esc(c.name)}を有効にする"></button>
+      <div><p class="nm">${esc(c.name)}</p><p class="meta">${when}</p><p class="meta">${esc(segText(cleanSeg(c.segment)))}${c.lastRunAt ? ` ・ 最後に送った日時 ${fmt(c.lastRunAt)}` : ''}</p></div>
+      <button class="btn" data-ed="${esc(c.id)}">編集</button></div>`;
+  }).join('');
+}
+$('#campList').addEventListener('click', async e => {
+  const t = e.target.closest('[data-tog]'), ed = e.target.closest('[data-ed]');
+  if (ed) openCamp(campaigns.find(c => c.id === ed.dataset.ed));
+  if (t) {
+    const c = campaigns.find(x => x.id === t.dataset.tog); if (!c) return;
+    const on = !c.active; t.setAttribute('aria-checked', on);
+    try { const d = { active:on }; if (on && c.type === 'schedule') d.schedSetAt = Date.now();
+      if (MODE === 'fb') await (await FBP).putDoc('campaigns', c.id, d); else { c.active = on; renderCamps(); } }
+    catch (err) { t.setAttribute('aria-checked', !on); toast('切り替えられませんでした'); }
+  }
+});
+
+/* ===== 履歴 ===== */
+function renderLogs(){
+  const el = $('#logList');
+  const list = [...logs].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200);
+  if (!list.length) { el.innerHTML = '<p class="empty">まだ配信していません</p>'; return; }
+  const KIND = { now:'今すぐ', schedule:'定期', enter:'新しく該当' };
+  el.innerHTML = `<table><thead><tr><th>日時</th><th>種類</th><th>名前</th><th class="r">送った人数</th><th>内容</th></tr></thead><tbody>${list.map(l => `<tr>
+    <td class="num" style="white-space:nowrap">${fmt(l.at)}</td><td style="white-space:nowrap">${KIND[l.kind] || ''}</td><td>${esc(l.name)}</td>
+    <td class="r num">${n0(l.count)}${l.target && l.target !== l.count ? ` / ${n0(l.target)}` : ''}人${l.error ? `<br><span class="err" style="font-size:12px">一部送れませんでした</span>` : ''}</td>
+    <td class="t">${l.image ? '🖼 ' : ''}${esc(String(l.text || '').slice(0, 80))}</td></tr>`).join('')}</tbody></table>`;
+}
+
+/* ===== タブ ===== */
+document.querySelector('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+  ['now', 'auto', 'log'].forEach(t => { $('#tab-' + t).hidden = t !== b.dataset.tab; });
+  if (b.dataset.tab === 'auto') renderCamps();
+});
+function refreshAll(){ segNow.refresh(); renderTestTo(); if (!$('#tab-auto').hidden) renderCamps(); }
+
+/* ===== デモ ===== */
+function demo(){
+  let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[Math.floor(r() * a.length)];
+  const names = ['けんた', 'Yuki', 'さとみ', 'Taro.K', 'あやか', 'ひろし', 'mai', 'りょう', 'なつみ', 'S.Ito'];
+  customers = Array.from({ length:40 }, (_, i) => { const v = Math.floor(r() * 7); return { uid:'line_demo' + i, lineName:names[i % 10] + (i >= 10 ? i : ''),
+    gender:pick(ORDER.gender), age:pick(ORDER.age), source:pick(ORDER.source), near:pick(ORDER.near), visits:v, spent:v * 3200,
+    createdAt:Date.now() - r() * 120 * DAY, lastVisitAt:v ? Date.now() - r() * 90 * DAY : 0, surveyAnsweredAt:r() < .4 ? 1 : 0 }; });
+  segments = [{ id:'s1', name:'60日以上ご無沙汰', segment:{ ...emptySeg(), lastDaysMin:60 } }];
+  campaigns = [{ id:'c1', name:'月初のおすすめ', type:'schedule', active:true, schedule:{ freq:'monthly', day:1, hour:11 }, segment:emptySeg(), message:{ text:'今月のおすすめです' }, createdAt:Date.now() - 9 * DAY },
+    { id:'c2', name:'2回目来店のお礼', type:'enter', active:true, baselined:true, sent:{ line_demo1:Date.now(), line_demo2:'base' }, segment:{ ...emptySeg(), visitsMin:2 }, message:{ text:'2回目のご来店ありがとうございます' }, createdAt:Date.now() - DAY }];
+  logs = [{ at:Date.now() - 3 * DAY, kind:'schedule', name:'月初のおすすめ', count:38, target:40, text:'今月のおすすめです', error:'x' }];
+  renderSegPicks(); refreshAll(); renderLogs(); loadQuota();
+}
+
+/* ===== ログインと起動 ===== */
+async function gateGo(){
+  const v = $('#pw').value; if (!v) return;
+  const r = await (await FBP).login($('#em').value, v);
+  if (!r.ok) { $('#gateErr').hidden = false; $('#gateErr').textContent = r.code === 'login' ? 'メールアドレスかパスワードが違います。' : 'ログインできませんでした。通信状況を確認してください。'; }
+}
+$('#gateGo').addEventListener('click', gateGo);
+$('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') gateGo(); });
+$('#title').textContent = CFG.SHOP_NAME + ' LINE配信'; document.title = CFG.SHOP_NAME + ' | LINE配信';
+if (MODE === 'fb') {
+  let offs = [];
+  const fail = code => { $('#stat').className = 'stat off'; $('#stat').textContent = code === 'permission' ? 'firestore.rules を更新してください(segments・campaigns・lineLogs)' : '読み込めませんでした'; };
+  FBP.then(fb => fb.watchStaff(u => {
+    if (u) {
+      $('#gate').hidden = true;
+      if (!offs.length) {
+        offs = [
+          fb.watchCustomers(list => { customers = list; $('#stat').className = 'stat'; $('#stat').textContent = `LINE登録 ${n0(list.filter(c => /^line_/.test(c.uid)).length)}人`; refreshAll(); }, fail),
+          fb.watchColl('segments', l => { segments = l.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja')); renderSegPicks(); }, fail),
+          fb.watchColl('campaigns', l => { campaigns = l; renderCamps(); }, fail),
+          fb.watchColl('lineLogs', l => { logs = l; renderLogs(); }, fail)
+        ];
+        loadQuota();
+      }
+    } else { offs.forEach(f => f && f()); offs = []; $('#gate').hidden = false; $('#em').focus(); }
+  })).catch(() => { $('#stat').className = 'stat off'; $('#stat').textContent = '読み込めませんでした。fb.js がGitHubにあるか確認してください(v1204b)'; });
+} else { $('#stat').textContent = 'デモ表示中'; demo(); }
+</script>
+</body>
+</html>
