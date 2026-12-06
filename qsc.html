@@ -9,7 +9,7 @@
 <script src="config.js"></script>
 <script>
 (() => { const add = (rel, href) => { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); };
-  add('modulepreload', 'fb.js?v=1204a'); ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js')); })();
+  add('modulepreload', 'fb.js?v=1205a'); ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js')); })();
 </script>
 <style>
 :root{--bg:#1d1c1a;--bar:#262422;--panel:#322f2c;--chip:#45413c;--line:#57524b;--field:#211f1d;--text:#f6f2e9;--sub:#d2ccc0;--mute:#a59f93;--accent:#f6b400;--accent-ink:#221b00;--alert:#ff7a5c;--good:#58c27d;
@@ -85,6 +85,7 @@ main{max-width:1100px;margin:0 auto;padding:0 14px}
 <header class="bar"><h1>アンケート分析(QSC)</h1><button class="tbtn" id="csv">CSVで保存</button><a class="tbtn" href="analytics.html" style="display:inline-flex;align-items:center;text-decoration:none">商品分析へ</a></header>
 <main>
   <div class="filters">
+    <div class="seg" id="kinds" role="group" aria-label="アンケートの種類"><button data-k="first" aria-pressed="true">初回来店アンケート</button><button data-k="reg" aria-pressed="false">常連アンケート(10回以上)</button></div>
     <div class="seg" id="periods" role="group" aria-label="期間"></div>
     <div class="range" id="customRange" hidden><input type="month" id="from" aria-label="開始月">〜<input type="month" id="to" aria-label="終了月"></div>
     <div class="seg" id="parts" role="group" aria-label="営業"></div>
@@ -98,7 +99,11 @@ main{max-width:1100px;margin:0 auto;padding:0 14px}
     <div class="scroll" id="trend"></div>
   </section>
 
-  <div class="grid2">
+  <div class="grid2" id="regBars" hidden>
+    <section class="card"><h2>何度も来ていただいている最も大きな理由</h2><div class="hbars" id="bReason"></div></section>
+    <section class="card"><h2>お客様が思う当店の一番の強み</h2><div class="hbars" id="bStrength"></div></section>
+  </div>
+  <div class="grid2" id="firstBars">
     <section class="card"><h2>最も満足度が高かった項目</h2><div class="hbars" id="bBest"></div></section>
     <section class="card"><h2>料理・ドリンクで満足度が高かった項目</h2><div class="hbars" id="bFood"></div></section>
     <section class="card"><h2>接客サービスで改善が必要な項目</h2><div class="hbars" id="bSvc"></div></section>
@@ -114,7 +119,7 @@ main{max-width:1100px;margin:0 auto;padding:0 14px}
 
 <script>
 const CFG = Object.assign({ DAY_START_HOUR:4 }, window.MO_CONFIG || {});
-const FBP = import('./fb.js?v=1204a');
+const FBP = import('./fb.js?v=1205a');
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -124,16 +129,19 @@ const CHOICES = {
   foodBest:['味', 'ボリューム', '品揃え', '価格', '見た目', 'その他', 'なし'],
   cleanBad:['入口', 'テーブル・カウンター', '椅子', '床', 'トイレ・洗面台', 'レジ周辺', '天井', 'キッチン', 'その他', 'なし']
 };
+const REASONS = ['料理・ドリンクの味', 'メニュー・品揃え', '価格・コストパフォーマンス', '接客・スタッフ', 'お店の雰囲気・居心地', '立地・通いやすさ', '提供の早さ', '清潔感', 'その他'];
+CHOICES.reason = REASONS; CHOICES.strength = REASONS;
+const TEXTS_REG = { favorite:['好きな商品', 'sat'] };
 const TEXTS = { bestWhy:['満足した理由', 'revisit'], svcWhy:['接客の改善点', 'svc'], staffGood:['良かったスタッフ', 'svc'], foodMenu:['満足したメニュー', 'food'], foodWhy:['メニューの理由', 'food'], cleanWhy:['清潔感の改善点', 'clean'] };
 const PERIODS = [['this', '今月'], ['last', '先月'], ['m3', '直近3ヶ月'], ['m6', '直近6ヶ月'], ['m12', '直近12ヶ月'], ['custom', '期間指定']];
-const S = { period:'m6', bucket:'month', part:'all', ctype:'all', parts:[{ name:'昼', start:'10:00' }, { name:'夜', start:'16:00' }], rows:[], sent:[], fb:null, more:30 };
+const S = { kind:'first', period:'m6', bucket:'month', part:'all', ctype:'all', parts:[{ name:'昼', start:'10:00' }, { name:'夜', start:'16:00' }], rows:[], sent:[], fb:null, more:30 };
 
 /* スライダーの点数(0〜100点・5点刻み)。古い5段階の回答は100点満点に直す(1=0点、3=50点、5=100点) */
 const pts = (r, k) => { const v = Number(r[k]); if (r[k] === '' || r[k] == null || isNaN(v)) return null; return r.scaleMax === 100 ? v : (v >= 1 && v <= 5 ? (v - 1) * 25 : null); };
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 function scores(rows){
   const f = k => avg(rows.map(r => pts(r, k)).filter(v => v != null));
-  const q = f('food'), sv = f('svc'), sp = f('speed'), c = f('clean'), rv = f('revisit');
+  const q = f('food'), sv = f('svc'), sp = f('speed'), c = f('clean'), rv = f(S.kind === 'reg' ? 'sat' : 'revisit');
   const s = sv == null && sp == null ? null : avg([sv, sp].filter(x => x != null));
   const all = [q, s, c].some(x => x == null) ? null : (q + s + c) / 3;
   return { n:rows.length, q, s, sv, sp, c, rv, all };
@@ -170,8 +178,8 @@ async function load(){
   try {
     if (!cache || cache.a > a - 92 * 864e5 || cache.z < z) {   /* 前の区切りとの比較のため、3ヶ月前から読んでおく */
       const from = a - 92 * 864e5;
-      const [rows, sent] = await Promise.all([S.fb.getSurveys(from, z), S.fb.getSurveySent(from, z).catch(() => [])]);
-      cache = { a:from, z, rows, sent };
+      const [rows, sent, sentReg] = await Promise.all([S.fb.getSurveys(from, z), S.fb.getSurveySent(from, z).catch(() => []), S.fb.getSurveySent(from, z, 'regSurveySentAt').catch(() => [])]);
+      cache = { a:from, z, rows, sent, sentReg };
     }
     render();
   } catch (e) {
@@ -185,10 +193,14 @@ function render(){
   $('customRange').hidden = S.period !== 'custom';
   $('parts').innerHTML = [['all', '昼夜すべて'], ...S.parts.map((p, i) => [String(i), p.name])].map(([v, l]) => `<button data-part="${v}" aria-pressed="${String(S.part) === v}">${esc(l)}</button>`).join('');
   document.querySelectorAll('#buckets button').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === S.bucket));
+  document.querySelectorAll('#kinds button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === S.kind));
+  const REGK = S.kind === 'reg', TX = REGK ? TEXTS_REG : TEXTS, RVL = REGK ? ['総合満足度', '常連のお客様'] : ['また来たい', '再来店の意向'];
+  $('regBars').hidden = !REGK; $('firstBars').hidden = REGK;
   if (!cache) return;
   const inPart = r => S.part === 'all' || String(partOf(r.visitAt || r.at)) === String(S.part);
-  const all = cache.rows.filter(inPart), rows = all.filter(r => r.at >= a && r.at < z);
-  const sent = cache.sent.filter(x => x.sentAt >= a && x.sentAt < z).length;
+  const inKind = r => (r.type === 'reg') === REGK;
+  const all = cache.rows.filter(r => inKind(r) && inPart(r)), rows = all.filter(r => r.at >= a && r.at < z);
+  const sent = (REGK ? cache.sentReg || [] : cache.sent).filter(x => x.sentAt >= a && x.sentAt < z).length;
   const d1 = new Date(a), d2 = new Date(z - 1);
   $('periodText').textContent = `${d1.getFullYear()}年${d1.getMonth() + 1}月〜${d2.getFullYear()}年${d2.getMonth() + 1}月の回答(回答した日で集計)${S.part !== 'all' ? ` ・ ${S.parts[S.part].name}に来店したお客様` : ''}`;
   const sc = scores(rows);
@@ -197,7 +209,7 @@ function render(){
     + tile('q', 'Q 料理・ドリンク', sc.q, 'Quality')
     + tile('s', 'S 接客・提供', sc.s, `接客 ${fmt(sc.sv)}点・提供 ${fmt(sc.sp)}点`)
     + tile('c', 'C 清潔感', sc.c, 'Cleanliness')
-    + tile('', 'また来たい', sc.rv, '再来店の意向')
+    + tile('', RVL[0], sc.rv, RVL[1])
     + `<div class="kpi"><p>回答数</p><b class="num">${rows.length}<small>件</small></b><span>${sent ? `送信${sent}件 ・ 回答率${Math.round(rows.length / sent * 100)}%` : '送信の記録なし'}</span></div>`;
 
   /* 推移(1ヶ月ごと / 3ヶ月ごと) */
@@ -214,19 +226,21 @@ function render(){
   let prev = by(prevKey); if (!prev.n) prev = null;
   const trs = keys.map(k => { const s = by(k), p = prev; prev = s.n ? s : prev;
     return `<tr><td>${labelOf(k)}</td><td class="num">${s.n}</td>${cell(s.all, p && p.all, 'var(--accent)')}${cell(s.q, p && p.q, 'var(--q)')}${cell(s.s, p && p.s, 'var(--s)')}${cell(s.c, p && p.c, 'var(--c)')}${cell(s.rv, p && p.rv, '#a59f93')}</tr>`; });
-  $('trend').innerHTML = `<table class="tbl"><thead><tr><th>期間</th><th>回答数</th><th>QSC総合</th><th>Q 料理</th><th>S 接客・提供</th><th>C 清潔感</th><th>また来たい</th></tr></thead><tbody>${trs.reverse().join('')}</tbody></table>`;
+  $('trend').innerHTML = `<table class="tbl"><thead><tr><th>期間</th><th>回答数</th><th>QSC総合</th><th>Q 料理</th><th>S 接客・提供</th><th>C 清潔感</th><th>${RVL[0]}</th></tr></thead><tbody>${trs.reverse().join('')}</tbody></table>`;
 
   /* 選択式の内訳 */
   const bars = (id, key) => {
     const cnt = CHOICES[key].map(o => [o, rows.filter(r => r[key] === o).length]), max = Math.max(1, ...cnt.map(x => x[1]));
     $(id).innerHTML = rows.length ? cnt.map(([o, n]) => `<span>${esc(o)}</span><span class="t"><i style="width:${n / max * 100}%"></i></span><span class="v num">${n}件(${Math.round(n / rows.length * 100)}%)</span>`).join('') : '<p class="empty">回答がありません。</p>';
   };
-  bars('bBest', 'best'); bars('bFood', 'foodBest'); bars('bSvc', 'svcBad'); bars('bClean', 'cleanBad');
+  if (REGK) { bars('bReason', 'reason'); bars('bStrength', 'strength'); }
+  else { bars('bBest', 'best'); bars('bFood', 'foodBest'); bars('bSvc', 'svcBad'); bars('bClean', 'cleanBad'); }
 
   /* お客様の声 */
-  $('ctypes').innerHTML = [['all', 'すべて'], ...Object.entries(TEXTS).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button data-c="${k}" aria-pressed="${S.ctype === k}">${esc(l)}</button>`).join('');
+  if (S.ctype !== 'all' && !TX[S.ctype]) S.ctype = 'all';
+  $('ctypes').innerHTML = [['all', 'すべて'], ...Object.entries(TX).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button data-c="${k}" aria-pressed="${S.ctype === k}">${esc(l)}</button>`).join('');
   const items = [];
-  rows.slice().sort((x, y) => y.at - x.at).forEach(r => Object.entries(TEXTS).forEach(([k, [label, sk]]) => {
+  rows.slice().sort((x, y) => y.at - x.at).forEach(r => Object.entries(TX).forEach(([k, [label, sk]]) => {
     const t = String(r[k] || '').trim(); if (!t || (S.ctype !== 'all' && S.ctype !== k)) return;
     const sv = pts(r, sk); items.push({ r, k, label, t, low:sv != null && sv <= 30 });
   }));
@@ -242,6 +256,7 @@ document.addEventListener('click', e => {
   const p = e.target.closest('[data-p]'); if (p) { S.period = p.dataset.p; S.more = 30; return S.period === 'custom' ? render() : load(); }
   const pr = e.target.closest('[data-part]'); if (pr) { S.part = pr.dataset.part === 'all' ? 'all' : Number(pr.dataset.part); return render(); }
   const b = e.target.closest('[data-b]'); if (b) { S.bucket = b.dataset.b; return render(); }
+  const kd = e.target.closest('[data-k]'); if (kd) { S.kind = kd.dataset.k; S.ctype = 'all'; S.more = 30; return render(); }
   const c = e.target.closest('[data-c]'); if (c) { S.ctype = c.dataset.c; S.more = 30; return render(); }
   if (e.target.id === 'more') { S.more += 50; render(); }
 });
@@ -249,13 +264,14 @@ document.addEventListener('click', e => {
 $('csv').addEventListener('click', () => {
   if (!cache) return;
   const [a, z] = rangeOf(), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const keys = ['revisit', 'best', 'bestWhy', 'svc', 'svcBad', 'svcWhy', 'staffGood', 'food', 'foodBest', 'foodMenu', 'foodWhy', 'speed', 'clean', 'cleanBad', 'cleanWhy'];
-  const head = ['回答日時', '来店日時', 'LINEの名前', 'また来たい', '最も満足した項目', '満足した理由', '接客', '接客の改善項目', '接客の改善理由', '良かったスタッフ', '料理・ドリンク', '料理で満足した項目', '満足したメニュー', 'メニューの理由', '提供スピード', '清潔感', '清潔感の改善場所', '清潔感の改善理由'];
+  const REGK = S.kind === 'reg';
+  const keys = REGK ? ['sat', 'food', 'svc', 'speed', 'clean', 'reason', 'strength', 'favorite'] : ['revisit', 'best', 'bestWhy', 'svc', 'svcBad', 'svcWhy', 'staffGood', 'food', 'foodBest', 'foodMenu', 'foodWhy', 'speed', 'clean', 'cleanBad', 'cleanWhy'];
+  const head = REGK ? ['回答日時', '来店日時', 'LINEの名前', '総合満足度', '料理・ドリンク', '接客', '提供スピード', '清潔感', '何度も来ている理由', '当店の強み', '好きな商品', 'クーポン番号'] : ['回答日時', '来店日時', 'LINEの名前', 'また来たい', '最も満足した項目', '満足した理由', '接客', '接客の改善項目', '接客の改善理由', '良かったスタッフ', '料理・ドリンク', '料理で満足した項目', '満足したメニュー', 'メニューの理由', '提供スピード', '清潔感', '清潔感の改善場所', '清潔感の改善理由'];
   const dt = t => { if (!t) return ''; const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-  const rows = cache.rows.filter(r => r.at >= a && r.at < z).sort((x, y) => x.at - y.at).map(r => [dt(r.at), dt(r.visitAt), r.name, ...keys.map(k => r[k])]);
+  const rows = cache.rows.filter(r => r.at >= a && r.at < z && (r.type === 'reg') === REGK).sort((x, y) => x.at - y.at).map(r => [dt(r.at), dt(r.visitAt), r.name, ...keys.map(k => r[k]), ...(REGK ? [r.couponCode || ''] : [])]);
   const el = document.createElement('a');
   el.href = URL.createObjectURL(new Blob(['﻿' + [head, ...rows].map(r => r.map(q).join(',')).join('\r\n')], { type:'text/csv' }));
-  el.download = `アンケート回答_${new Date(a).getFullYear()}-${pad(new Date(a).getMonth() + 1)}_${new Date(z - 1).getFullYear()}-${pad(new Date(z - 1).getMonth() + 1)}.csv`;
+  el.download = `${REGK ? '常連' : '初回'}アンケート回答_${new Date(a).getFullYear()}-${pad(new Date(a).getMonth() + 1)}_${new Date(z - 1).getFullYear()}-${pad(new Date(z - 1).getMonth() + 1)}.csv`;
   document.body.appendChild(el); el.click(); el.remove();
 });
 
