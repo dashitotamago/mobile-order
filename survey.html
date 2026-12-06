@@ -53,6 +53,14 @@ textarea{display:block;width:100%;min-height:150px;margin-top:16px;padding:14px 
 .hero .coupon{width:100%;padding:16px;border-radius:12px;border:2px dashed var(--accent);font-size:16px;font-weight:800;line-height:1.7;text-align:center;color:#ffd9c9}
 .err{margin-top:12px;padding:12px 14px;border-radius:10px;background:#5a2a20;color:#ffd9cf;font-size:14px;font-weight:700}
 .err[hidden]{display:none}
+.ticket{width:100%;border-radius:14px;background:#fbf4ec;color:#2b2827;overflow:hidden;text-align:center}
+.ticket .tt{padding:16px 16px 12px;background:var(--grad);color:#fff;font-size:17px;font-weight:900;line-height:1.5}
+.ticket .tt small{display:block;font-size:12px;font-weight:700;opacity:.9}
+.ticket .cd{padding:14px 16px 4px;font-size:12px;font-weight:700;color:#8a817a}
+.ticket .cd b{display:block;font-size:34px;letter-spacing:.14em;color:#2b2827;font-family:ui-monospace,Menlo,monospace}
+.ticket .ex{padding:4px 16px 16px;font-size:13px;font-weight:700;color:#6d655f;line-height:1.7}
+.ticket.used{filter:grayscale(1);opacity:.7}
+.ticket .st{display:inline-block;margin-top:6px;padding:2px 12px;border-radius:999px;background:#2b2827;color:#fff;font-size:12px}
 </style>
 </head>
 <body>
@@ -65,7 +73,7 @@ textarea{display:block;width:100%;min-height:150px;margin-top:16px;padding:14px 
 /* 来店翌日アンケート。LINEで届いたリンク(?u=お客様ID&v=来店&k=署名)から開く。回答はGAS経由で保存する */
 const CFG = Object.assign({ GAS_URL:'', SHOP_NAME:'' }, window.MO_CONFIG || {});
 const P = new URLSearchParams(location.search), LINK = { u:P.get('u') || '', v:P.get('v') || '', k:P.get('k') || '' };
-const DEMO = P.has('demo');
+const DEMO = P.has('demo'), DEMO_REG = P.get('demo') === 'reg';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 /* スライダーは0〜100を5刻み(点数は保存だけして、画面には両端と真ん中の言葉だけを出す) */
@@ -89,11 +97,25 @@ const QS = [
   { k:'cleanBad', t:'choice', q:'【清潔感】で最も改善が必要な場所はどこですか？', o:['入口', 'テーブル・カウンター', '椅子', '床', 'トイレ・洗面台', 'レジ周辺', '天井', 'キッチン', 'その他', 'なし'] },
   { k:'cleanWhy', t:'text', q:'【清潔感】で改善が必要な理由を具体的に教えてください', skipIf:a => a.cleanBad === 'なし' }
 ];
+/* 常連のお客様アンケート(来店10回以上):満足度とQSC、通っていただく理由、お店の強み、好きな商品 */
+const REASONS = ['料理・ドリンクの味', 'メニュー・品揃え', '価格・コストパフォーマンス', '接客・スタッフ', 'お店の雰囲気・居心地', '立地・通いやすさ', '提供の早さ', '清潔感', 'その他'];
+const QS_REG = [
+  { k:'sat', t:'scale', q:'当店の総合的な満足度を教えてください', ends:'good' },
+  { k:'food', t:'scale', q:'【料理・ドリンク】の満足度について教えてください', ends:'good' },
+  { k:'svc', t:'scale', q:'【接客サービス】の満足度について教えてください', ends:'good' },
+  { k:'speed', t:'scale', q:'【提供スピード】の満足度について教えてください', ends:'good' },
+  { k:'clean', t:'scale', q:'【清潔感】の満足度について教えてください', ends:'good' },
+  { k:'reason', t:'choice', q:'当店に何度もご来店いただいている、最も大きな理由は何ですか？', o:REASONS },
+  { k:'strength', t:'choice', q:'当店の一番の強みは何だと思いますか？', o:REASONS },
+  { k:'favorite', t:'text', q:'お好きな商品を教えてください', ph:'例:だし巻き卵、〇〇定食 など' }
+];
+let QSET = QS;
 const A = {}, touched = new Set();
 let step = -1, info = { shop:CFG.SHOP_NAME, coupon:'' }, sending = false;
-const visible = () => QS.filter(q => !q.skipIf || !q.skipIf(A));
+const visible = () => QSET.filter(q => !q.skipIf || !q.skipIf(A));
 
 async function gas(params){
+  if (DEMO_REG) return params.action === 'surveySubmit' ? { ok:true, type:'reg', code:'K7M2QX', coupon:'(見本)次回ご来店時、ドリンク1杯サービス', expiresAt:Date.now() + 90 * 864e5 } : { ok:true, type:'reg', answered:false, shop:CFG.SHOP_NAME || '出汁と卵', coupon:'(見本)次回ご来店時、ドリンク1杯サービス' };
   if (DEMO) return params.action === 'surveySubmit' ? { ok:true, coupon:'(見本)次回ドリンク1杯サービス' } : { ok:true, answered:false, shop:CFG.SHOP_NAME || '出汁と卵', coupon:'' };
   if (params.action === 'surveyInfo') return (await fetch(CFG.GAS_URL + '?' + new URLSearchParams(params))).json();
   return (await fetch(CFG.GAS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify(params) })).json();
@@ -106,13 +128,21 @@ const ILLUST = `<svg viewBox="0 0 260 200" aria-hidden="true"><rect x="40" y="20
 function intro(){
   step = -1; $('bar').style.width = '0';
   $('back').hidden = true;
-  $('main').innerHTML = `<div class="hero"><h1>アンケートのお願い</h1>${ILLUST}<span class="shop">${esc(info.shop || CFG.SHOP_NAME)}</span>
-    <p>今後のサービス改善のために、アンケートのご協力をお願いいたします。1〜2分で終わります。</p>${info.coupon ? `<div class="coupon">ご回答いただいた方に<br>「${esc(info.coupon)}」をプレゼント</div>` : ''}</div>`;
+  const lead = info.type === 'reg' ? 'いつもご来店いただき、本当にありがとうございます。<br>何度も足を運んでくださるお客様に、当店の良いところ・直してほしいところを伺っています。1〜2分で終わります。' : '今後のサービス改善のために、アンケートのご協力をお願いいたします。1〜2分で終わります。';
+  $('main').innerHTML = `<div class="hero"><h1>${info.type === 'reg' ? '常連のお客様へ<br>アンケートのお願い' : 'アンケートのお願い'}</h1>${ILLUST}<span class="shop">${esc(info.shop || CFG.SHOP_NAME)}</span>
+    <p>${lead}</p>${info.coupon ? `<div class="coupon">ご回答いただいた方に<br>「${esc(info.coupon)}」${info.type === 'reg' ? 'のクーポンを発行します' : 'をプレゼント'}</div>` : ''}</div>`;
   $('go').disabled = false; $('go').textContent = 'アンケートに回答する'; $('footNote').textContent = '';
 }
-function message(title, body, coupon){
+/* 常連アンケートのクーポン券 */
+function ticket(c){
+  if (!c || !c.code) return '';
+  const d = c.expiresAt ? new Date(c.expiresAt) : null, exp = d ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日まで有効` : '';
+  return `<div class="ticket${c.used ? ' used' : ''}"><div class="tt"><small>アンケートのお礼</small>${esc(c.coupon)}</div>
+    <div class="cd">クーポン番号<b>${esc(c.code)}</b></div><div class="ex">${exp}${exp ? ' ・ ' : ''}1回限り<br>${c.used ? '<span class="st">使用済み</span>' : 'お会計のときに、この画面かLINEに届いたクーポンをスタッフにお見せください'}</div></div>`;
+}
+function message(title, body, coupon, tk){
   $('bar').style.width = '100%'; $('back').hidden = true;
-  $('main').innerHTML = `<div class="hero"><h1>${esc(title)}</h1><p>${body}</p>${coupon ? `<div class="coupon">特典<br>${esc(coupon)}<br><small style="font-weight:700">次回ご来店時に、この画面をスタッフにお見せください</small></div>` : ''}</div>`;
+  $('main').innerHTML = `<div class="hero"><h1>${esc(title)}</h1><p>${body}</p>${tk ? ticket(tk) : coupon ? `<div class="coupon">特典<br>${esc(coupon)}<br><small style="font-weight:700">次回ご来店時に、この画面をスタッフにお見せください</small></div>` : ''}</div>`;
   document.querySelector('.foot').hidden = true;
 }
 function showQ(){
@@ -128,7 +158,7 @@ function showQ(){
   } else if (q.t === 'choice') {
     body = `<div class="opts" role="radiogroup" aria-label="${esc(q.q)}">${q.o.map(o => `<button class="opt" role="radio" aria-checked="${A[q.k] === o}" data-o="${esc(o)}"><i></i>${esc(o)}</button>`).join('')}</div>`;
   } else {
-    body = `<textarea id="txt" maxlength="400" placeholder="いただいたコメントは当店の改善に役立てられます。">${esc(A[q.k] || '')}</textarea>`;
+    body = `<textarea id="txt" maxlength="400" placeholder="${esc(q.ph || 'いただいたコメントは当店の改善に役立てられます。')}">${esc(A[q.k] || '')}</textarea>`;
   }
   $('main').innerHTML = `<div class="q"><h2><span class="no">${no}${req ? '<b>*</b>' : ''}</span><span>${esc(q.q)}</span></h2>${q.t === 'scale' ? '<p>スライダーを動かして回答してください</p>' : ''}</div>${body}<p class="err" id="err" hidden></p>`;
   updateGo(); window.scrollTo(0, 0);
@@ -159,10 +189,10 @@ $('go').addEventListener('click', async () => {
   if (step < vs.length - 1) { step++; return showQ(); }
   sending = true; updateGo();
   try {
-    const answers = {}; QS.forEach(q => { if (!q.skipIf || !q.skipIf(A)) answers[q.k] = A[q.k] ?? ''; else answers[q.k] = ''; });
+    const answers = {}; QSET.forEach(q => { if (!q.skipIf || !q.skipIf(A)) answers[q.k] = A[q.k] ?? ''; else answers[q.k] = ''; });
     const r = await gas({ action:'surveySubmit', ...LINK, answers });
     if (!r.ok) throw new Error(r.error || '');
-    message('ご回答ありがとうございました', r.answered ? 'このアンケートはすでにご回答いただいています。ご協力ありがとうございました。' : 'いただいたご意見は、今後のお店づくりに役立てます。またのご来店を心よりお待ちしております。', r.coupon || '');
+    message('ご回答ありがとうございました', r.answered ? 'このアンケートはすでにご回答いただいています。ご協力ありがとうございました。' : info.type === 'reg' ? 'いただいたご意見は、今後のお店づくりに役立てます。お礼のクーポンを発行しました(LINEにもお送りしています)。' : 'いただいたご意見は、今後のお店づくりに役立てます。またのご来店を心よりお待ちしております。', r.coupon || '', r.code ? r : null);
   } catch (er) {
     sending = false; updateGo();
     $('err').hidden = false; $('err').textContent = er.message && /[ぁ-ん]/.test(er.message) ? er.message : '送信できませんでした。電波の良い場所で、もう一度押してください。';
@@ -177,8 +207,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.ta
   try {
     const r = await gas({ action:'surveyInfo', ...LINK });
     if (!r.ok) return message('リンクが正しくありません', esc(r.error || 'LINEで届いたメッセージから開き直してください。'));
-    info = { shop:r.shop || CFG.SHOP_NAME, coupon:r.coupon || '' };
-    if (r.answered) return message('ご回答ありがとうございました', 'このアンケートはすでにご回答いただいています。ご協力ありがとうございました。', r.coupon || '');
+    info = { shop:r.shop || CFG.SHOP_NAME, coupon:r.coupon || '', type:r.type || 'first' };
+    if (info.type === 'reg') { QSET = QS_REG; document.title = '常連のお客様へ アンケートのお願い'; }
+    if (r.answered) return message('ご回答ありがとうございました', 'このアンケートはすでにご回答いただいています。ご協力ありがとうございました。', r.coupon || '', r.code ? r : null);
     intro();
   } catch (e) { message('読み込めませんでした', '電波の良い場所で、もう一度開いてください。'); }
 })();
