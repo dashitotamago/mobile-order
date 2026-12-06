@@ -15,7 +15,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1203b');
+  add('modulepreload', 'fb.js?v=1205a');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -137,6 +137,27 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 .entry>footer p{flex:1;font-size:14px;color:var(--mute)}
 .entry>footer p b{font-size:20px;color:var(--text);margin-left:4px}
 .entry>footer .addbtn{min-height:54px;padding:0 26px;font-size:17px}
+/* クーポン */
+.cpin{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.cpin input{flex:1;min-width:180px;max-width:320px;min-height:58px;font-size:28px;font-weight:900;letter-spacing:.18em;text-transform:uppercase;text-align:center;font-family:ui-monospace,Menlo,monospace}
+.cpin button{min-height:58px;padding:0 26px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:17px}
+.cpcard{margin-top:14px;padding:16px;border-radius:14px;background:var(--panel);border:2px solid var(--line);display:grid;gap:8px;max-width:520px}
+.cpcard.ok{border-color:var(--good,#5cc98a)}
+.cpcard.ng{border-color:var(--alert,#ff7a5c)}
+.cpcard .t{font-size:19px;font-weight:900;line-height:1.4}
+.cpcard .m{font-size:14px;color:var(--sub,#d2ccc0)}
+.cpcard .s{font-size:16px;font-weight:900}
+.cpcard.ok .s{color:var(--good,#5cc98a)}
+.cpcard.ng .s{color:var(--alert,#ff7a5c)}
+.cpcard .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+.cpcard .use{min-height:54px;padding:0 24px;border-radius:12px;background:var(--good,#5cc98a);color:#06240f;font-weight:900;font-size:17px}
+.cpcard .undo{min-height:44px;padding:0 16px;border-radius:10px;background:var(--chip);font-weight:700;font-size:14px}
+.cplist{display:grid;gap:6px;max-width:720px}
+.cplist button{display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center;text-align:left;padding:10px 14px;border-radius:10px;background:var(--panel)}
+.cplist code{font-size:16px;font-weight:900;letter-spacing:.1em}
+.cplist .n{font-size:14px;color:var(--sub,#d2ccc0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cplist .st{font-size:12.5px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--chip)}
+.cplist .st.on{background:#1f4a2f;color:#bff0cf}
 .mi.soldout{background:#4f2a21}
 .mi.soldout b{color:#ffd9cf}
 .mi em{font-style:normal;font-size:13px;font-weight:900;color:var(--ok, #58c27d)}
@@ -252,6 +273,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
   <a class="tbtn" id="closeLink" href="close.html" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit">レジ締め</a>
   <button class="tbtn" id="guideBtn" hidden>卓の案内 <span id="openCount"></span></button>
   <button class="tbtn" id="soldBtn" hidden>売切の設定</button>
+  <button class="tbtn" id="cpBtn" hidden>クーポン</button>
   <button class="addbtn" id="entryBtn" hidden>＋ 注文・席料を入力</button>
   <p class="stat" id="stat">接続中…</p>
 </header>
@@ -313,6 +335,16 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
     <div class="hlist" id="hList"></div>
   </div>
 </div>
+<div class="entry" id="cpSheet" hidden role="dialog" aria-modal="true" aria-labelledby="cpTitle">
+  <header><h2 id="cpTitle">クーポンを使う</h2><button class="x" data-cclose aria-label="閉じる">✕</button></header>
+  <div class="body">
+    <p class="mlead">お客様のLINEに届いたクーポンの番号(6文字)を入れて「確認」を押してください。使えるクーポンなら「使用済みにする」を押してから、お会計で値引き・サービスをしてください。</p>
+    <div class="cpin"><input id="cpCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M2QX" aria-label="クーポン番号"><button id="cpFind">確認</button></div>
+    <div id="cpRes"></div>
+    <h3 style="margin-top:22px">最近発行したクーポン</h3>
+    <div class="cplist" id="cpList"><p class="mlead">読み込み中…</p></div>
+  </div>
+</div>
 <div class="entry" id="modeSheet" hidden role="dialog" aria-modal="true" aria-labelledby="modeTitle">
   <header><h2 id="modeTitle">営業の切り替え(昼・夜)</h2><button class="x" data-mclose aria-label="閉じる">✕</button></header>
   <div class="body">
@@ -353,7 +385,7 @@ input{font:inherit;font-size:16px;color:var(--text);background:var(--field);bord
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', CASHIER_POLL_MS:10000 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1203b') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1205a') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -537,7 +569,48 @@ const curTableId = () => S.sel ? S.tables.find(x => x.table === S.sel)?.lines.fi
 $('#entryBtn').addEventListener('click', () => StaffTools.openEntry(curTableId(), 'menu'));
 $('#guideBtn').addEventListener('click', () => StaffTools.openGuide());
 $('#soldBtn').addEventListener('click', () => StaffTools.openSold());
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modeSheet').hidden) { $('#modeSheet').hidden = true; document.body.style.overflow = ''; return; } if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; } });
+
+/* ===== クーポン(常連アンケートのお礼) ===== */
+const CP = { list:[], cur:null };
+const dstr = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
+const cpState = c => c.usedAt ? 'used' : c.expiresAt && c.expiresAt < Date.now() ? 'expired' : 'ok';
+function renderCp(){
+  const el = $('#cpRes'), c = CP.cur;
+  if (c === undefined || c === null) { el.innerHTML = c === null ? '<div class="cpcard ng"><p class="s">この番号のクーポンはありません</p><p class="m">番号をもう一度確かめてください(0とO、1とIは使っていません)。</p></div>' : ''; }
+  else {
+    const st = cpState(c);
+    el.innerHTML = `<div class="cpcard ${st === 'ok' ? 'ok' : 'ng'}">
+      <p class="s">${st === 'ok' ? '✓ 使えます' : st === 'used' ? `使用済みです(${dstr(c.usedAt)})` : `有効期限が切れています(${dstr(c.expiresAt)}まで)`}</p>
+      <p class="t">${esc(c.title || '')}</p>
+      <p class="m">番号 ${esc(c.code)} ・ ${esc(c.name || 'お客様')} ・ ${dstr(c.issuedAt)}発行 ・ ${c.expiresAt ? dstr(c.expiresAt) + 'まで' : ''}</p>
+      <div class="acts">${st === 'ok' ? '<button class="use" data-cuse>使用済みにする</button>' : st === 'used' ? '<button class="undo" data-cundo>使用を取り消す(間違えたとき)</button>' : ''}</div></div>`;
+  }
+  $('#cpList').innerHTML = CP.list.length ? CP.list.slice(0, 30).map(x => { const st = cpState(x);
+    return `<button data-ccode="${esc(x.code)}"><code>${esc(x.code)}</code><span class="n">${esc(x.name || 'お客様')} ・ ${dstr(x.issuedAt)}発行</span><span class="st${st === 'ok' ? ' on' : ''}">${st === 'ok' ? '未使用' : st === 'used' ? '使用済み' : '期限切れ'}</span></button>`; }).join('')
+    : '<p class="mlead">まだ発行されていません。</p>';
+}
+async function findCp(code){
+  code = String(code || '').trim().toUpperCase(); if (!code) return;
+  $('#cpCode').value = code;
+  try { CP.cur = await (await FBP).getCoupon(code); } catch (e) { CP.cur = undefined; snack(/permission/.test(String(e && (e.code || e.message))) ? 'Firestoreのルールを更新してください(coupons)' : '確認できませんでした。通信状況を確認してください'); }
+  renderCp();
+}
+async function loadCps(){ try { CP.list = await (await FBP).recentCoupons(); } catch (e) { CP.list = []; } renderCp(); }
+$('#cpBtn').addEventListener('click', () => { CP.cur = undefined; $('#cpCode').value = ''; $('#cpSheet').hidden = false; document.body.style.overflow = 'hidden'; renderCp(); loadCps(); setTimeout(() => $('#cpCode').focus(), 50); });
+$('#cpFind').addEventListener('click', () => findCp($('#cpCode').value));
+$('#cpCode').addEventListener('keydown', e => { if (e.key === 'Enter') findCp($('#cpCode').value); });
+$('#cpCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (e.target.value.length === 6) findCp(e.target.value); });
+$('#cpSheet').addEventListener('click', async e => {
+  if (e.target.closest('[data-cclose]')) { $('#cpSheet').hidden = true; document.body.style.overflow = ''; return; }
+  const pick = e.target.closest('[data-ccode]'); if (pick) { findCp(pick.dataset.ccode); $('#cpSheet .body').scrollTop = 0; return; }
+  const use = e.target.closest('[data-cuse]'), undo = e.target.closest('[data-cundo]');
+  if ((use || undo) && CP.cur) {
+    (use || undo).disabled = true;
+    try { await (await FBP).useCoupon(CP.cur.code, !!undo); snack(use ? '使用済みにしました' : '使用を取り消しました'); await findCp(CP.cur.code); loadCps(); }
+    catch (er) { snack('変更できませんでした。もう一度押してください'); (use || undo).disabled = false; }
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#cpSheet').hidden) { $('#cpSheet').hidden = true; document.body.style.overflow = ''; return; } if (e.key === 'Escape' && !$('#modeSheet').hidden) { $('#modeSheet').hidden = true; document.body.style.overflow = ''; return; } if (e.key === 'Escape' && !$('#rcSheet').hidden) return closeReceipt(); if (e.key === 'Escape' && !$('#histSheet').hidden) { $('#histSheet').hidden = true; document.body.style.overflow = ''; } });
 
 /* ===== 会計済 / 取り消し ===== */
 async function pay(method){
@@ -780,7 +853,7 @@ if (MODE === 'fb') {
     if (u) {
       $('#gate').hidden = true;
       if (!off) {
-        $('#entryBtn').hidden = false; $('#guideBtn').hidden = false; $('#soldBtn').hidden = false; $('#modeBtn').hidden = false;
+        $('#entryBtn').hidden = false; $('#guideBtn').hidden = false; $('#soldBtn').hidden = false; $('#modeBtn').hidden = false; $('#cpBtn').hidden = false;
         fb.watchMenu(list => { MD.menu = list; MD.mode = list.mode; MD.shop = list.shop; renderMode(); });
         const clear = () => fb.clearOldSold().catch(() => {});   /* 前の営業日の売切を自動で解除 */
         clear(); setInterval(clear, 10 * 60e3);
