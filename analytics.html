@@ -14,7 +14,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1203a');
+  add('modulepreload', 'fb.js?v=1206b');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -91,6 +91,18 @@ main{max-width:1100px;margin:0 auto;padding:0 14px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 
 /* 横棒(カテゴリ別) */
+.ctab{width:100%;border-collapse:collapse;font-size:14px;margin-top:14px}
+.ctab th{font-size:12px;font-weight:700;color:var(--mute);text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ctab td{padding:9px 8px;text-align:right;border-bottom:1px solid #ffffff10;white-space:nowrap}
+.ctab th:first-child,.ctab td:first-child{text-align:left}
+.ctab td:first-child i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:0}
+.ctab tr.sub td{color:var(--mute);font-size:13px}
+.cthead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cthead h2{margin-right:auto}
+.cthead select{font:inherit;font-size:14px;color:var(--text);background:var(--field,#211f1d);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.ccols{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:12px}
+.ccols h3{font-size:13px;color:var(--mute);font-weight:700;margin-bottom:6px}
+@media (max-width:760px){.ccols{grid-template-columns:1fr}}
 .hbars{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:9px 10px;align-items:center}
 .hbars .nm{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:9em}
 .hbars .track{height:12px}
@@ -205,6 +217,13 @@ td.rk{color:var(--mute);width:2.5em}
 
   <section class="kpis" id="kpis" aria-label="期間の合計"></section>
 
+  <section class="card" id="custCard">
+    <div class="cthead"><h2>新規・常連のお客様</h2>
+      <label class="note" style="margin:0">常連 = <select id="regMin" aria-label="常連とみなす来店回数"></select>以上</label></div>
+    <p class="note">LINEで登録したお客様の、その日が何回目の来店かで分けています。人数は期間中の最初の来店で数えます。</p>
+    <div class="body" id="cust"></div>
+  </section>
+
   <section class="card" id="splitCard">
     <h2 id="splitTitle">区分の構成</h2>
     <div class="body" id="split"></div>
@@ -276,7 +295,7 @@ td.rk{color:var(--mute);width:2.5em}
 /* ===== 設定(config.js で上書き) ===== */
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', DAY_START_HOUR:4, LATE_MIN:20 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1206b') : null;
 const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR) || 0, 0), 12);   /* 営業日の区切り(この時刻より前は前日扱い) */
 
 const $ = s => document.querySelector(s);
@@ -324,7 +343,10 @@ const store = {
 };
 (() => { const p = store.get('mo_an_prefs', null); if (p) { S.period = p.period || S.period; S.metric = p.metric || S.metric; S.part = p.part ?? 'all'; } })();
 S.parts = store.get('mo_dayparts', PARTS0);
-const savePrefs = () => store.set('mo_an_prefs', { period:S.period, metric:S.metric, part:S.part });
+const savePrefs = () => store.set('mo_an_prefs', { period:S.period, metric:S.metric, part:S.part, regMin:S.regMin });
+S.regMin = Number((store.get('mo_an_prefs', {}) || {}).regMin) || 10;
+$('#regMin').innerHTML = [3, 5, 10, 15, 20, 30].map(n => `<option value="${n}"${n === S.regMin ? ' selected' : ''}>${n}回目</option>`).join('');
+$('#regMin').addEventListener('change', () => { S.regMin = Number($('#regMin').value); savePrefs(); if (S.range) renderCust(); });
 (() => { const t = store.get('mo_serve_target', null); if (t) { S.tFood = Number(t.food) || S.tFood; S.tDrink = Number(t.drink) || S.tDrink; } })();
 const isDrinkM = m => /ドリンク|drink/i.test((m && m.group) || '');
 
@@ -369,17 +391,53 @@ function demoLines(from, to){
     const wd = new Date(d).getDay(), groups = Math.round((wd === 0 || wd === 6 ? 34 : 20) * (0.75 + rnd() * .5));
     for (let g = 0; g < groups; g++) {
       const base = new Date(d); base.setHours(hour(), Math.floor(rnd() * 60), 0, 0);
-      const pay = 'p' + d + '_' + g, n = 2 + Math.floor(rnd() * 5);
+      const pay = 'p' + d + '_' + g, n = 2 + Math.floor(rnd() * 5), uid = rnd() < .8 ? 'line_d' + Math.floor(Math.pow(rnd(), 2.2) * 400) : '';
       for (let i = 0; i < n; i++) {
         const id = pick(), m = DEMO_MENU.find(x => x.id === id), at = base.getTime() + i * 9 * 60000;
         if (at >= Date.now()) continue;
         const drink = m.group === 'ドリンク', busy = [12, 19, 20].includes(new Date(at).getHours()) ? 1.5 : 1;
         const cookedAt = at + Math.round((drink ? 1.5 + rnd() * 3 : 5 + rnd() * 12) * busy * 60000), servedAt = cookedAt + Math.round((0.5 + rnd() * 4) * 60000);
-        out.push({ id, name:m.name, price:m.price, qty:1 + (rnd() < .2 ? 1 : 0), at, cookedAt, servedAt, paid:true, payId:pay, table:String(1 + g % 8) });
+        out.push({ id, name:m.name, price:m.price, qty:1 + (rnd() < .2 ? 1 : 0), at, cookedAt, servedAt, paid:true, payId:pay, uid, table:String(1 + g % 8) });
       }
     }
   }
   return out.filter(l => l.at >= from && l.at < to);
+}
+
+/* ===== 新規・常連(何回目の来店か) ===== */
+let CUSTS = null;   // uid → 来店回数(今の合計)
+async function loadCustomers(force){
+  if (CUSTS && !force) return;
+  if (MODE !== 'fb') {   // デモ:全期間の注文から来店回数を数える
+    const m = new Map(), seen = new Set();
+    demoLines(0, Date.now()).forEach(l => { const k = sessKey(l); if (!l.uid || seen.has(k)) return; seen.add(k); m.set(l.uid, (m.get(l.uid) || 0) + 1); });
+    CUSTS = m; return;
+  }
+  const fb = await FBP;
+  CUSTS = await new Promise(res => { let off = null; off = fb.watchCustomers(list => { res(new Map(list.map(c => [c.uid, Number(c.visits) || 0]))); setTimeout(() => off && off(), 0); }, () => res(new Map())); });
+}
+const sessKey = l => l.session || l.payId || l.orderId || ('_' + l.at);
+/* 期間の注文と、期間の終わり〜今の注文から「その来店が何回目か」を出す
+   何回目 = 今の来店回数 − その来店より後の来店数 */
+function visitNumbers(lines, after){
+  const ses = new Map();   // key → { uid, at }
+  [...lines, ...after].forEach(l => { const k = sessKey(l), cur = ses.get(k);
+    if (!cur) ses.set(k, { uid:/^line_/.test(l.uid || '') ? l.uid : '', at:l.at }); else { if (l.at < cur.at) cur.at = l.at; if (!cur.uid && /^line_/.test(l.uid || '')) cur.uid = l.uid; } });
+  const byUid = new Map();
+  ses.forEach(v => { if (v.uid) (byUid.get(v.uid) || byUid.set(v.uid, []).get(v.uid)).push(v.at); });
+  const no = new Map();
+  ses.forEach((v, k) => {
+    if (!v.uid) return;
+    const total = CUSTS && CUSTS.has(v.uid) ? CUSTS.get(v.uid) : byUid.get(v.uid).length;
+    const later = byUid.get(v.uid).filter(t => t > v.at).length;
+    no.set(k, Math.max(1, total - later));
+  });
+  return no;
+}
+async function fetchAfter(range){
+  const now = Date.now();
+  if (range[1] >= now) return [];
+  return fetchLines([range[1], Math.ceil(now / 60000) * 60000]);
 }
 
 /* ===== 読み込み ===== */
@@ -399,7 +457,9 @@ async function load(force){
   try {
     if (MODE === 'fb' && (force || !S.menu.length)) S.menu = await (await FBP).getMenu();
     if (MODE === 'demo') S.menu = DEMO_MENU;
-    S.lines = tagParts(await fetchLines(range, force));
+    const [ls] = await Promise.all([fetchLines(range, force), loadCustomers(force).catch(() => {})]);
+    S.lines = tagParts(ls);
+    S.after = await fetchAfter(range).catch(() => []);
     $('#stat').textContent = (MODE === 'demo' ? 'デモ表示中 ' : '') + new Date().toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' }) + ' 時点';
   } catch (e) {
     $('#stat').className = 'stat off';
@@ -496,6 +556,33 @@ function renderFilters(){
   $('#groups').innerHTML = [['all', 'すべての区分'], ...groups.map(g => [g, g])].map(([v, l]) => `<button data-g="${esc(v)}" aria-pressed="${S.group === v}">${esc(l)}</button>`).join('');
   document.querySelectorAll('#metric button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === S.metric));
 }
+const CC = [['new', '新規(初来店)', 'var(--s1)'], ['rep', 'リピーター', 'var(--s3)'], ['reg', '常連', 'var(--s4)']];
+function renderCust(){
+  const el = $('#cust'), R = S.regMin;
+  const base = S.part === 'all' ? S.lines : S.lines.filter(l => l.part === S.part);
+  const no = visitNumbers(S.lines, S.after || []);
+  const cls = n => n <= 1 ? 'new' : n >= R ? 'reg' : 'rep';
+  const g = { new:{ p:new Set(), v:0, s:0 }, rep:{ p:new Set(), v:0, s:0 }, reg:{ p:new Set(), v:0, s:0 }, none:{ v:0, s:0 } };
+  const sesAt = new Map(), sesUid = new Map(), sesAmt = new Map();
+  base.forEach(l => { const k = sessKey(l); sesAmt.set(k, (sesAmt.get(k) || 0) + (Number(l.price) || 0) * (Number(l.qty) || 0));
+    if (!sesAt.has(k) || l.at < sesAt.get(k)) sesAt.set(k, l.at); if (/^line_/.test(l.uid || '')) sesUid.set(k, l.uid); });
+  const firstOf = new Map();   // uid → 期間中の最初の来店
+  [...sesAt.keys()].sort((a, b) => sesAt.get(a) - sesAt.get(b)).forEach(k => {
+    const n = no.get(k), x = n ? g[cls(n)] : g.none;
+    x.v++; x.s += sesAmt.get(k) || 0;
+    if (n) { const u = sesUid.get(k); if (u && !firstOf.has(u)) { firstOf.set(u, true); g[cls(n)].p.add(u); } }
+  });
+  const ppl = CC.reduce((a, [k]) => a + g[k].p.size, 0), vis = CC.reduce((a, [k]) => a + g[k].v, 0);
+  if (!vis && !g.none.v) { el.innerHTML = '<p class="empty">この期間の来店はありません。</p>'; return; }
+  const bar = (key, tot) => `<div class="split" role="img" aria-label="${esc(CC.map(([k, l]) => l + ' ' + pct(key(k), tot)).join('、'))}">${CC.filter(([k]) => key(k) > 0).map(([k, l, c]) => `<div style="flex:${key(k)} 1 0;background:${c}" data-tip="${esc(l)}|${n0(key(k))}(${pct(key(k), tot)})" tabindex="0"><span>${pct(key(k), tot)}</span></div>`).join('')}</div>`;
+  const lab = k => k === 'rep' ? `リピーター(2〜${R - 1}回目)` : k === 'reg' ? `常連(${R}回目以上)` : '新規(初来店)';
+  el.innerHTML = (vis ? `<div class="ccols"><div><h3>人数 ${n0(ppl)}人</h3>${ppl ? bar(k => g[k].p.size, ppl) : ''}</div><div><h3>来店組数 ${n0(vis)}組</h3>${bar(k => g[k].v, vis)}</div></div>` : '')
+    + `<table class="ctab"><thead><tr><th>区分</th><th>人数</th><th>比率</th><th>来店組数</th><th>比率</th><th>売上(税抜)</th><th>組単価</th></tr></thead><tbody>`
+    + CC.map(([k, l, c]) => `<tr><td><i style="background:${c}"></i>${lab(k)}</td><td class="num">${n0(g[k].p.size)}人</td><td class="num">${pct(g[k].p.size, ppl)}</td><td class="num">${n0(g[k].v)}組</td><td class="num">${pct(g[k].v, vis)}</td><td class="num">${yen(g[k].s)}</td><td class="num">${g[k].v ? yen(Math.round(g[k].s / g[k].v)) : '-'}</td></tr>`).join('')
+    + (g.none.v ? `<tr class="sub"><td>LINE未登録の来店(上の比率には含めていません)</td><td>-</td><td>-</td><td class="num">${n0(g.none.v)}組</td><td>-</td><td class="num">${yen(g.none.s)}</td><td class="num">${yen(Math.round(g.none.s / g.none.v))}</td></tr>` : '')
+    + '</tbody></table>';
+  requestAnimationFrame(() => el.querySelectorAll('.split div').forEach(d => { const s = d.firstElementChild; d.classList.toggle('fit', s.offsetWidth + 16 <= d.clientWidth); }));
+}
 function render(){
   renderFilters();
   if (!S.range) return;
@@ -512,6 +599,8 @@ function render(){
     <div class="kpi"><p>出数</p><b>${n0(A.tot.qty)}</b><small>${A.items.length}品目</small></div>
     <div class="kpi"><p>会計組数</p><b>${n0(A.pays)}</b><small>会計済の組</small></div>
     <div class="kpi"><p>組単価(税抜)</p><b>${A.pays ? yen(unit) : '-'}</b><small>会計済の組の平均</small></div>`;
+
+  renderCust();
 
   /* 区分の構成 */
   const gs = A.groupOrder.map((g, i) => ({ g, c:'var(--s' + (i % 6 + 1) + ')', v:(A.groups.get(g) || {})[S.metric] || 0 })).filter(x => x.v > 0);
