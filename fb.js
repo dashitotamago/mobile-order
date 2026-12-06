@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1204c';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1206a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -83,6 +83,7 @@ async function recordOrder(uid, { session, amount, part }) {
   if (cur.data().lastSession !== session) {
     Object.assign(d, { visits: F.increment(1), lastSession: session, lastVisitAt: F.serverTimestamp() });
     if (Number.isInteger(part) && part >= 0 && part < 10) d['pv.' + part] = F.increment(1);   // どの営業(昼・夜)に来たか
+    d['vh.' + new Date(Date.now() + 9 * 3600e3).getUTCHours()] = F.increment(1);   // 何時に来たか(日本時間)
   }
   await timeout(F.updateDoc(ref, d)).catch(() => {});
 }
@@ -377,9 +378,23 @@ async function getSurveys(from, to) {
   const s = await timeout(F.getDocs(F.query(F.collection(db, 'surveys'), F.where('at', '>=', F.Timestamp.fromMillis(from)), F.where('at', '<', F.Timestamp.fromMillis(to)))), 30000);
   return s.docs.map(d => { const x = d.data(); return { ...x, id: d.id, at: x.at ? ms(x.at) : 0, visitAt: x.visitAt ? ms(x.visitAt) : 0 }; });
 }
-async function getSurveySent(from, to) {
-  const s = await timeout(F.getDocs(F.query(CUSTOMERS, F.where('surveySentAt', '>=', F.Timestamp.fromMillis(from)), F.where('surveySentAt', '<', F.Timestamp.fromMillis(to)))), 30000);
-  return s.docs.map(d => ({ uid: d.id, sentAt: ms(d.data().surveySentAt) }));
+async function getSurveySent(from, to, field = 'surveySentAt') {
+  const s = await timeout(F.getDocs(F.query(CUSTOMERS, F.where(field, '>=', F.Timestamp.fromMillis(from)), F.where(field, '<', F.Timestamp.fromMillis(to)))), 30000);
+  return s.docs.map(d => ({ uid: d.id, sentAt: ms(d.data()[field]) }));
+}
+/* クーポン(常連アンケートのお礼)。GASが発行し、会計画面で使用済みにする */
+const couponOf = d => { const x = d.data(); return { code: d.id, ...x, issuedAt: x.issuedAt ? ms(x.issuedAt) : 0, expiresAt: x.expiresAt ? ms(x.expiresAt) : 0, usedAt: x.usedAt ? ms(x.usedAt) : 0 }; };
+async function getCoupon(code) {
+  const d = await timeout(F.getDoc(F.doc(db, 'coupons', String(code).toUpperCase())));
+  return d.exists() ? couponOf(d) : null;
+}
+async function useCoupon(code, undo) {
+  await timeout(F.updateDoc(F.doc(db, 'coupons', code), { usedAt: undo ? null : F.serverTimestamp() }));
+  return { ok: true };
+}
+async function recentCoupons(days = 120) {   // 最近発行したクーポン(新しい順)
+  const s = await timeout(F.getDocs(F.query(F.collection(db, 'coupons'), F.where('issuedAt', '>=', F.Timestamp.fromMillis(Date.now() - days * 864e5)))), 20000);
+  return s.docs.map(couponOf).sort((a, b) => b.issuedAt - a.issuedAt);
 }
 async function getPayments(from, to) {
   const s = await timeout(F.getDocs(F.query(PAYMENTS, F.where('at', '>=', F.Timestamp.fromMillis(from)), F.where('at', '<', F.Timestamp.fromMillis(to)))), 30000);
@@ -400,7 +415,7 @@ function watchOnline(cb) {
   addEventListener('online', f); addEventListener('offline', f); f();
 }
 
-export { VER, watchColl, putDoc, removeDoc, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
+export { VER, getCoupon, useCoupon, recentCoupons, watchColl, putDoc, removeDoc, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
   watchTable, watchTables, addTable, deleteTable, renameTable, openTable, closeTable, newSession, watchKitchen, watchHall, setCooked,
   staffOrder, getSettings, saveSettings, setSold,
   signInLine, myUid, isLineUser, getCustomer, createCustomer, updateProfile, recordOrder, watchCustomers, customerLines,
