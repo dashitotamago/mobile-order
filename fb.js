@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1206a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1206b';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -283,7 +283,7 @@ async function callStaff({ table, tableId, session }) {
 const BILL_HOURS = 18, PENDING_HOURS = 12;
 function toLine(d) {
   const x = d.data({ serverTimestamps: 'estimate' });
-  return { lineId: d.id, orderId: x.orderId, at: ms(x.at), table: x.table, tableId: x.tableId || '', session: x.session || '', id: x.itemId, name: x.name, price: x.price, qty: x.qty,
+  return { lineId: d.id, orderId: x.orderId, uid: x.uid || '', at: ms(x.at), table: x.table, tableId: x.tableId || '', session: x.session || '', id: x.itemId, name: x.name, price: x.price, qty: x.qty,
     note: x.note || '', call: x.kind === 'call', seat: x.kind === 'seat', cooked: !!x.cooked, cookedAt: x.cookedAt ? ms(x.cookedAt) : 0,
     served: !!x.served, servedAt: x.servedAt ? ms(x.servedAt) : 0, paid: !!x.paid, paidAt: x.paidAt ? ms(x.paidAt) : 0, payId: x.payId || '' };
 }
