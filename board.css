@@ -1,102 +1,242 @@
-/* 厨房画面(kitchen.html)とホール画面(hall.html)の共通スタイル */
-:root{
-  --bg:#1d1c1a; --bar:#262422; --panel:#322f2c; --head:#3d3a35; --chip:#45413c; --line:#57524b;
-  --text:#f6f2e9; --mute:#a59f93; --accent:#f6b400; --accent-ink:#221b00; --alert:#ff7a5c; --ok:#58c27d;
-  color-scheme:dark;
+/* 厨房画面(kitchen.html)とホール画面(hall.html)の共通プログラム
+ *   厨房:まだ調理していない商品を表示 → 「調理済」でホールへ
+ *   ホール:調理済の商品とスタッフ呼び出しを表示 → 「提供済」「対応済」で消える
+ *   (卓の案内・売切の設定・注文/席料の入力は会計画面で行う) */
+const ROLE = document.body.dataset.role === 'hall' ? 'hall' : 'kitchen';
+const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', POLL_MS:5000, WARN_MIN:10, LATE_MIN:20 }, window.MO_CONFIG || {});
+const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
+const DEMO = MODE === 'demo';
+const FBP = MODE === 'fb' ? import('./fb.js?v=1206c') : null;
+const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const hm = t => new Date(t).toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' });
+const mem = {};
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return k in mem ? mem[k] : d; } },
+  set(k, v){ mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const T = ROLE === 'kitchen'
+  ? { title:'厨房', done:'調理済', doneMsg:'調理済にしました', count:'未調理', empty:'未調理の注文はありません', emptySub:'新しい注文が入ると、ここに表示されます。' }
+  : { title:'ホール', done:'提供済', doneMsg:'提供済にしました', count:'提供待ち', empty:'提供待ちの商品はありません', emptySub:'厨房で「調理済」になった商品と、スタッフ呼び出しがここに表示されます。' };
+
+/* ===== デモ用データ ===== */
+const DEMO_CAT = { f01:'名物', f02:'名物', f04:'とりあえず', f07:'刺身', d01:'ビール', d04:'サワー' };
+if (DEMO && !store.get('mo_demo_board_seeded', false)) {
+  const t = Date.now(), L = (table, orderId, id, name, qty, min, extra) => Object.assign({ lineId:'s' + Math.random().toString(36).slice(2, 9), orderId, at:t - min * 60000, table, id, name, price:500, qty, note:'', call:false, cooked:false, served:false }, extra);
+  store.set('mo_demo_orders', [...store.get('mo_demo_orders', []).filter(x => x.id),
+    L('3', 'o1', 'f01', '出汁巻き玉子', 1, 12), L('3', 'o1', 'd01', '生ビール', 2, 12, { cooked:true, cookedAt:t - 10 * 60000 }),
+    L('5', 'o2', 'f07', '刺身三種盛り', 1, 6), L('5', 'o2', 'd04', 'ハイボール', 1, 6, { note:'氷少なめ' }),
+    L('5', 'o3', 'f04', '枝豆', 1, 2), L('3', 'o4', 'f02', '鶏の唐揚げ', 2, 1),
+    L('1', 'c1', 'CALL', 'スタッフ呼び出し', 1, 1, { call:true })]);
+  store.set('mo_demo_board_seeded', true);
 }
-*{box-sizing:border-box;margin:0}
-body{font-family:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;font-weight:500;
-  background:var(--bg);color:var(--text);line-height:1.4;min-height:100dvh;-webkit-tap-highlight-color:transparent;
-  padding-bottom:calc(90px + env(safe-area-inset-bottom))}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-button:disabled{opacity:.45;cursor:default}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-[hidden]{display:none!important}
 
-.bar{position:sticky;top:0;z-index:10;background:var(--bar);box-shadow:0 1px 0 #0008;padding-top:env(safe-area-inset-top)}
-.bar .row1{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;padding:10px 16px 6px}
-.bar h1{font-size:18px;font-weight:900}
-.bar .count{font-size:15px;color:var(--mute)}
-.bar .count b{font-size:22px;font-weight:900;color:var(--accent);margin:0 3px}
-.stat{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
-.stat::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ok)}
-.stat.off{color:var(--alert);font-weight:700}
-.stat.off::before{background:var(--alert)}
-.tools{display:flex;align-items:center;gap:8px}
-.seg{display:flex;background:var(--chip);border-radius:10px;padding:3px}
-.seg button{min-height:38px;padding:0 14px;border-radius:8px;font-weight:700;font-size:14px;color:#d9d3c7}
-.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
-.tbtn{min-height:44px;padding:0 16px;border-radius:10px;background:var(--chip);font-weight:700;font-size:14px}
-.tbtn.add{background:var(--accent);color:var(--accent-ink)}
+/* ===== 通信 ===== */
+const demoList = () => store.get('mo_demo_orders', []).filter(x => ROLE === 'kitchen' ? (!x.call && !x.cooked && !x.served) : (!x.served && (x.call || x.cooked)));
+const api = DEMO ? {
+  async list(){ return { ok:true, now:Date.now(), items:demoList() }; },
+  async done(lineId, v){
+    const all = store.get('mo_demo_orders', []), x = all.find(i => i.lineId === lineId);
+    if (x) { if (ROLE === 'kitchen') { x.cooked = v; x.cookedAt = v ? Date.now() : 0; } else { x.served = v; x.servedAt = v ? Date.now() : 0; } }
+    store.set('mo_demo_orders', all); return { ok:true };
+  }
+} : MODE === 'fb' ? {
+  done: async (lineId, v) => ROLE === 'kitchen' ? (await FBP).setCooked(lineId, v) : (await FBP).setServed(lineId, v)
+} : {   /* GAS版:厨房の「調理済」は今までの「提供済」と同じ扱い(ホール画面はFirebase版のみ) */
+  async list(){ return (await fetch(CFG.GAS_URL + '?action=orders&_=' + Date.now())).json(); },
+  async done(lineId, v){
+    const r = await fetch(CFG.GAS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ action:'serve', lineId, served:v }) });
+    return r.json();
+  }
+};
 
-/* 絞り込み(カテゴリ・商品) */
-.filters{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;scrollbar-width:none}
-.filters::-webkit-scrollbar{display:none}
-.filters .sep{flex:none;width:1px;background:var(--line);margin:4px 2px}
-.chip{flex:none;min-height:40px;padding:0 14px;border-radius:999px;background:var(--chip);color:#d9d3c7;font-weight:700;font-size:14px;white-space:nowrap}
-.chip b{margin-left:6px;color:var(--accent)}
-.chip[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
-.chip[aria-pressed=true] b{color:var(--accent-ink)}
-.chip.cat{border:1px solid var(--line)}
-.filternote{padding:0 16px 8px;font-size:13px;color:var(--accent);font-weight:700}
+/* ===== 状態 ===== */
+const PREF = 'mo_board_' + ROLE;
+const P = Object.assign({ view:'table', cats:[], items:[], names:{} }, store.get(PREF, {}));
+const savePref = () => store.set(PREF, P);
+let items = [], known = null, sig = null, offset = 0, last = null, catOf = new Map();
+const hide = new Map();    /* 押した直後の行(通信の行き違いで再表示されないように) */
+const fresh = new Set();   /* 届いたばかりの行(点滅させる) */
+const key = l => l.id && l.id !== 'CALL' ? 'i:' + l.id : 'n:' + l.name;   /* 商品の見分け(IDがない古い注文は名前で) */
 
-.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;padding:14px;align-items:start}
-.tbl{background:var(--panel);border-radius:12px;overflow:hidden}
-.tbl>header{display:flex;align-items:baseline;gap:8px;padding:10px 14px;background:var(--head)}
-.tbl>header small{font-size:13px;color:var(--mute)}
-.tbl>header b{font-size:28px;font-weight:900;line-height:1.1}
-.tbl>header .tm{font-size:15px;font-weight:700;color:var(--text)}
-.tbl>header span{margin-left:auto;font-size:13px;color:var(--mute)}
-.line{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-top:1px solid #ffffff12}
-.what{flex:1;min-width:0}
-.nm{font-size:19px;font-weight:700}
-.q{margin-left:8px;font-size:17px;color:var(--mute);white-space:nowrap}
-.q.many{font-size:23px;font-weight:900;color:var(--accent)}
-.memo{display:block;font-size:14px;color:#ffcf99}
-.sub{display:block;font-size:12.5px;color:var(--mute)}
-.el{min-width:52px;text-align:right;font-size:13px;color:var(--mute)}
-.el.warn{color:var(--accent);font-weight:700}
-.el.late{color:var(--alert);font-weight:900}
-.done{flex:none;min-width:94px;min-height:54px;padding:0 12px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:16px}
-.done:active{transform:scale(.97)}
-.line.call{background:#4f2a21}
-.line.call .nm{color:#ffd9cf}
-.line.call .done{background:var(--alert);color:#2a0c05}
-.line.new{animation:flash 1s ease-out 3}
-@keyframes flash{0%{box-shadow:inset 0 0 0 100px #f6b40055}100%{box-shadow:inset 0 0 0 100px #f6b40000}}
-.empty{grid-column:1/-1;padding:16vh 20px;text-align:center;color:var(--mute);font-size:16px}
-.empty b{display:block;font-size:22px;font-weight:900;color:var(--text);margin-bottom:8px}
+function apply(all){
+  const now = Date.now(); hide.forEach((v, k) => { if (v < now) hide.delete(k); });
+  const list = all.filter(i => !hide.has(i.lineId));
+  if (known) {
+    const nw = list.filter(i => !known.has(i.lineId));
+    if (nw.length) { nw.forEach(i => { fresh.add(i.lineId); setTimeout(() => fresh.delete(i.lineId), 5000); }); beep(nw.some(i => i.call)); }
+  }
+  known = new Set(list.map(i => i.lineId)); items = list; render();
+}
+const statOk = t => { $('#stat').className = 'stat'; $('#stat').textContent = t; };
+const statNg = t => { $('#stat').className = 'stat off'; $('#stat').textContent = t || '通信できません。Wi-Fiを確認してください'; };
+async function poll(){
+  try {
+    const res = await api.list(); if (!res.ok) throw new Error(res.error);
+    offset = (res.now || Date.now()) - Date.now();
+    apply(res.items);
+    statOk((DEMO ? 'デモ表示中 ' : '') + '更新 ' + new Date().toLocaleTimeString('ja-JP'));
+  } catch (e) { statNg(); }
+}
+function loop(){ poll().finally(() => setTimeout(loop, document.hidden ? 15000 : CFG.POLL_MS)); }
 
-/* 卓の案内(ホール) */
-.sheet{position:fixed;inset:0;z-index:25;background:#000b;display:grid;place-items:end center}
-.sheet .in{width:min(760px,100%);max-height:88dvh;overflow-y:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
-.sheet h2{font-size:19px;font-weight:900;display:flex;align-items:center}
-.sheet h2 button{margin-left:auto;width:46px;height:46px;font-size:22px;color:var(--mute)}
-.sheet .lead{font-size:13px;color:var(--mute);margin:4px 0 14px}
-.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
-.tcell{display:grid;gap:4px;padding:14px;border-radius:12px;text-align:left;background:var(--bg);border:2px solid var(--line)}
-.tcell b{font-size:24px;font-weight:900;line-height:1.1}
-.tcell span{font-size:13px;color:var(--mute)}
-.tcell em{font-style:normal;font-size:14px;font-weight:900;color:var(--accent)}
-.tcell.open{border-color:var(--ok)}
-.tcell.open span{color:var(--ok);font-weight:700}
-.tcell.open em{color:#d9d3c7;font-weight:700}
-.tcell.armed{border-color:var(--alert)}
-.tcell.armed em{color:var(--alert)}
+/* ===== 絞り込み ===== */
+const catName = l => catOf.get(l.id) || '';
+const filtering = () => P.cats.length || P.items.length;
+const pass = l => l.call || !filtering() || P.items.includes(key(l)) || P.cats.includes(catName(l));   /* 呼び出しは常に表示 */
+function renderFilters(){
+  const goods = items.filter(l => !l.call);
+  const cats = new Map(), prods = new Map();
+  goods.forEach(l => {
+    const c = catName(l); if (c) cats.set(c, (cats.get(c) || 0) + l.qty);
+    const k = key(l), x = prods.get(k) || { name:l.name, qty:0 }; x.qty += l.qty; prods.set(k, x);
+  });
+  P.cats.forEach(c => { if (!cats.has(c)) cats.set(c, 0); });   /* 選択中のものは0件でも残す */
+  P.items.forEach(k => { if (!prods.has(k)) prods.set(k, { name:P.names[k] || k.slice(2), qty:0 }); });
+  const btn = (kind, k, label, n) => `<button class="chip${kind === 'cat' ? ' cat' : ''}" data-f="${kind}" data-k="${esc(k)}" aria-pressed="${(kind === 'cat' ? P.cats : P.items).includes(k)}">${esc(label)}<b>${n}</b></button>`;
+  const catHtml = [...cats].sort((a, b) => a[0].localeCompare(b[0], 'ja')).map(([c, n]) => btn('cat', c, c, n)).join('');
+  const prodHtml = [...prods].sort((a, b) => b[1].qty - a[1].qty || a[1].name.localeCompare(b[1].name, 'ja')).map(([k, x]) => btn('item', k, x.name, x.qty)).join('');
+  $('#filters').innerHTML = `<button class="chip" data-f="all" aria-pressed="${!filtering()}">すべて</button>`
+    + (catHtml ? catHtml + '<span class="sep" aria-hidden="true"></span>' : '') + prodHtml;
+  $('#filters').hidden = !goods.length && !filtering();
+  const hiddenN = goods.filter(l => !pass(l)).reduce((a, l) => a + l.qty, 0);
+  $('#filternote').hidden = !filtering();
+  $('#filternote').textContent = filtering() ? `絞り込み中:選んだカテゴリ・商品だけを表示しています${hiddenN ? `(ほかに${hiddenN}品あります)` : ''}` : '';
+}
+$('#filters').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  const f = b.dataset.f, k = b.dataset.k;
+  if (f === 'all') { P.cats = []; P.items = []; }
+  else {
+    const arr = f === 'cat' ? P.cats : P.items, i = arr.indexOf(k);
+    if (i >= 0) { arr.splice(i, 1); delete P.names[k]; }
+    else { arr.push(k); if (f === 'item') P.names[k] = b.firstChild.textContent; }   /* 0件になっても名前で表示できるよう覚えておく */
+  }
+  savePref(); sig = null; render();
+});
 
-.snack{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));z-index:30;transform:translate(-50%,160%);
-  display:flex;align-items:center;gap:14px;max-width:92vw;padding:10px 10px 10px 20px;border-radius:14px;
-  background:#f6f2e9;color:#231f1a;font-weight:700;font-size:15px;box-shadow:0 8px 24px #000a;transition:transform .2s}
-.snack.on{transform:translate(-50%,0)}
-.snack button{flex:none;min-height:46px;padding:0 18px;border-radius:10px;background:#231f1a;color:#f6f2e9;font-weight:900}
+/* ===== 描画 ===== */
+const since = l => ROLE === 'hall' && l.cookedAt ? l.cookedAt : l.at;   /* ホールは出来上がってからの時間 */
+function lineHtml(i, showTable){
+  return `<div class="line${i.call ? ' call' : ''}${fresh.has(i.lineId) ? ' new' : ''}">
+    <div class="what"><span class="nm">${i.free ? '<span style="display:inline-block;margin-right:6px;padding:1px 7px;border-radius:6px;background:#1f4a2f;color:#bff0cf;font-size:.72em;vertical-align:.12em">飲放</span>' : ''}${esc(i.name)}</span>${i.call ? '' : `<span class="q${i.qty > 1 ? ' many' : ''}">×${i.qty}</span>`}
+      ${i.note ? `<span class="memo">${esc(i.note)}</span>` : ''}
+      ${showTable ? `<span class="sub">卓 ${esc(i.table)}・${hm(i.at)} 注文</span>` : ''}</div>
+    <span class="el" data-at="${since(i)}"></span>
+    <button class="done" data-done="${esc(i.lineId)}">${i.call ? '対応済' : T.done}</button>
+  </div>`;
+}
+function render(){
+  renderFilters();
+  const shown = items.filter(pass).sort((a, b) => a.at - b.at);
+  const s = P.view + '|' + shown.map(i => i.lineId + ':' + i.qty + (fresh.has(i.lineId) ? '*' : '')).join('|');
+  if (s === sig) return tick();
+  sig = s;
+  const groups = new Map();
+  shown.forEach(i => {
+    const g = P.view === 'order' ? (i.call ? 'c:' + i.lineId : 'o:' + (i.orderId || i.lineId)) : 't:' + i.table;
+    if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i);
+  });
+  $('#board').innerHTML = groups.size ? [...groups.values()].map(ls => {
+    const goods = ls.filter(i => !i.call), n = goods.reduce((a, i) => a + i.qty, 0);
+    const head = P.view === 'order'
+      ? `<header><small>卓</small><b>${esc(ls[0].table)}</b><span class="tm">${hm(ls[0].at)}${ls[0].call ? ' 呼び出し' : ' の注文'}</span>${n ? `<span>${n}品</span>` : ''}</header>`
+      : `<header><small>卓</small><b>${esc(ls[0].table)}</b>${n ? `<span>${n}品</span>` : ''}</header>`;
+    return `<section class="tbl">${head}${ls.map(i => lineHtml(i, false)).join('')}</section>`;
+  }).join('') : `<div class="empty"><b>${filtering() ? '選んだ商品の注文はありません' : T.empty}</b>${filtering() ? '「すべて」を押すと、ほかの注文も表示されます。' : T.emptySub}</div>`;
+  const goods = items.filter(i => !i.call);
+  $('#nItems').textContent = goods.reduce((a, i) => a + i.qty, 0);
+  $('#nTables').textContent = new Set(items.map(i => i.table)).size;
+  if ($('#nCalls')) $('#nCalls').textContent = items.filter(i => i.call).length;
+  document.querySelectorAll('#view button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === P.view));
+  tick();
+}
+function tick(){
+  const now = Date.now() + offset;
+  document.querySelectorAll('[data-at]').forEach(el => {
+    const m = Math.max(0, Math.floor((now - el.dataset.at) / 60000));
+    el.textContent = m < 1 ? 'いま' : m + '分';
+    el.className = 'el' + (m >= CFG.LATE_MIN ? ' late' : m >= CFG.WARN_MIN ? ' warn' : '');
+  });
+}
+setInterval(tick, 20000);
+$('#view').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; P.view = b.dataset.v; savePref(); render(); });
 
-.gate{position:fixed;inset:0;z-index:40;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;
-  background:#1d1c1af2;text-align:center}
-.gate h2{font-size:24px;font-weight:900}
-.gate p{color:var(--mute);font-size:15px;max-width:26em}
-.login{display:grid;gap:10px;width:min(340px,86vw);margin-top:6px}
-.login input{font:inherit;font-size:16px;color:var(--text);background:#211f1d;border:1px solid #57524b;border-radius:10px;padding:13px}
-.lgerr{color:var(--alert);font-weight:700;font-size:14px}
-.gate .go{margin-top:8px;padding:18px 44px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:19px}
-@media (max-width:560px){.bar .row1{padding:10px 12px 6px}.filters{padding:4px 12px 10px}.board{padding:10px;gap:10px}}
-@media (prefers-reduced-motion:reduce){.line.new{animation:none}.snack{transition:none}}
+/* ===== 調理済・提供済 / 取り消し ===== */
+$('#board').addEventListener('click', e => { const b = e.target.closest('[data-done]'); if (b) done(b.dataset.done); });
+function done(id){
+  const it = items.find(i => i.lineId === id); if (!it) return;
+  hide.set(id, Date.now() + 20000); items = items.filter(i => i.lineId !== id); known && known.delete(id); render();
+  it.p = api.done(id, true).then(r => { if (!r.ok) throw new Error(r.error); });
+  it.p.catch(() => { if (last === it) last = null; restore(it); snack(`卓${it.table}「${it.name}」を更新できませんでした。もう一度押してください。`); });
+  last = it; snack(`卓${it.table}「${it.name}」を${it.call ? '対応済' : T.done}にしました`, true);
+}
+function restore(it){
+  hide.delete(it.lineId); if (!items.some(i => i.lineId === it.lineId)) items.push(it);
+  known && known.add(it.lineId); sig = null; render();
+}
+$('#snackBtn').addEventListener('click', async () => {
+  const it = last; last = null; $('#snack').classList.remove('on'); if (!it) return;
+  restore(it);
+  try { await it.p.catch(() => {}); const r = await api.done(it.lineId, false); if (!r.ok) throw 0; }
+  catch (e) { snack('取り消せませんでした。通信状況を確認してください。'); }
+});
+function snack(text, undo){
+  $('#snackText').textContent = text; $('#snackBtn').hidden = !undo; $('#snack').classList.add('on');
+  clearTimeout(snack.t); snack.t = setTimeout(() => { $('#snack').classList.remove('on'); if (undo) last = null; }, undo ? 6000 : 4000);
+}
+
+
+/* ===== 通知音・画面の常時点灯 ===== */
+let ac = null;
+function beep(isCall){
+  if (!ac) return;
+  const t = ac.currentTime + 0.02;
+  (isCall ? [988, 988, 988] : ROLE === 'hall' ? [880, 1175] : [659, 880]).forEach((f, i) => {
+    const o = ac.createOscillator(), g = ac.createGain(), s = t + i * 0.24;
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.6, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.22);
+    o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 0.24);
+  });
+}
+async function keepAwake(){ try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {} }
+let staff = MODE !== 'fb';
+$('#start').addEventListener('click', async () => {
+  if (!staff) {   /* Firebase版はスタッフ用アカウントでログイン(この端末では次回から不要) */
+    const fb = await FBP, r = await fb.login($('#lgEmail').value, $('#lgPass').value);
+    if (!r.ok) { $('#lgErr').hidden = false; $('#lgErr').textContent = r.code === 'login' ? 'メールアドレスかパスワードが違います。' : r.code === 'many' ? '何度も間違えたため一時的にログインできません。少し待ってから試してください。' : 'ログインできませんでした。通信状況を確認してください。'; return; }
+  }
+  try { ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); beep(false); } catch (e) {}
+  keepAwake(); $('#gate').hidden = true;
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); if (ac) ac.resume(); } });
+
+/* ===== 起動 ===== */
+$('#shopName').textContent = CFG.SHOP_NAME + ' ' + T.title; document.title = CFG.SHOP_NAME + ' | ' + T.title;
+if (MODE === 'fb') {
+  /* Firebase版:注文・調理済が入った瞬間に表示される */
+  let off = null, offM = null;
+  FBP.then(fb => {
+    offM = fb.watchMenu(list => { catOf = new Map(list.map(m => [String(m.id), m.cat || ''])); sig = null; if (known) render(); });
+    fb.watchStaff(u => {
+      staff = !!u; $('#login').hidden = staff;
+      $('#start').textContent = staff ? '受付を始める' : 'ログインして受付を始める';
+      if (u && !off) {
+        off = (ROLE === 'kitchen' ? fb.watchKitchen : fb.watchHall)((list, cached) => { apply(list); cached ? statNg(`サーバーとつながっていません(最後に届いた内容を表示中 / v${fb.VER})`) : statOk('リアルタイム受信中'); },
+          code => statNg(code === 'permission' ? 'このアカウントでは表示できません。設定を確認してください' : `受信が止まりました。画面を読み込み直してください(${code} / v${fb.VER})`));
+        /* 前の営業日の売切を自動で解除(開いている間も10分ごとに確認) */
+        const clear = () => fb.clearOldSold().then(r => { if (r.cleared) snack(`営業日が変わったので、売切を${r.cleared}品解除しました`); }).catch(() => {});
+        clear(); setInterval(clear, 10 * 60e3);
+      }
+      if (!u && off) { off(); off = null; $('#gate').hidden = false; }
+    });
+  }).catch(async e => statNg('読み込めませんでした。' + await fbWhy(e)));
+} else if (MODE === 'gas' && ROLE === 'hall') {
+  statNg('ホール画面はFirebase版でのみ使えます');
+  $('#board').innerHTML = '<div class="empty"><b>ホール画面はFirebase版でのみ使えます</b>config.js にFirebaseの設定を入れてください。</div>';
+} else {
+  if (DEMO) catOf = new Map(Object.entries(DEMO_CAT));
+  loop();
+}
