@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1206b';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1211a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -74,6 +74,17 @@ async function createCustomer(uid, data) {
   await timeout(F.setDoc(F.doc(CUSTOMERS, uid), { ...data, visits: 0, spent: 0, lastSession: '', lastVisitAt: null, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() }));
   return { ok: true };
 }
+/* 来店ごとのアンケート(利用動機・再来店のきっかけ)。visits/{uid}_{来店の区切り} に1回だけ保存 */
+const VISITS = F.collection(db, 'visits');
+async function getVisitAns(uid, session) { const s = await timeout(F.getDoc(F.doc(VISITS, uid + '_' + session))); return s.exists() ? s.data() : null; }
+async function saveVisitAns(uid, session, { purpose = '', reasons = [], first = false, part = null }) {
+  await timeout(F.setDoc(F.doc(VISITS, uid + '_' + session), { uid, session, purpose: String(purpose).slice(0, 40), reasons: reasons.slice(0, 12).map(r => String(r).slice(0, 40)), first: !!first, part: Number.isInteger(part) ? part : -1, at: F.serverTimestamp() }));
+  return { ok: true };
+}
+async function getVisitAnswers(from, to) {   /* スタッフ用:期間の回答 */
+  const s = await timeout(F.getDocs(F.query(VISITS, F.where('at', '>=', F.Timestamp.fromMillis(from)), F.where('at', '<', F.Timestamp.fromMillis(to)))), 30000);
+  return s.docs.map(d => { const x = d.data(); return { ...x, at: ms(x.at) }; });
+}
 async function updateProfile(uid, data) { await timeout(F.updateDoc(F.doc(CUSTOMERS, uid), { ...data, updatedAt: F.serverTimestamp() })); return { ok: true }; }
 /* 注文のたびに呼ぶ:来店(卓の区切り)が新しければ来店回数を1増やし、注文額を足す */
 async function recordOrder(uid, { session, amount, part }) {
@@ -95,7 +106,7 @@ function watchCustomers(cb, onErr) {
 /* ある顧客の注文明細(よく頼む商品を出すため) */
 async function customerLines(uid) {
   const s = await timeout(F.getDocs(F.query(LINES, F.where('uid', '==', uid))), 20000);
-  return s.docs.map(toLine).filter(l => !l.call && !l.seat);
+  return s.docs.map(toLine).filter(l => !l.call && !l.seat && !l.fee);
 }
 
 /* リアルタイム受信の共通処理。
@@ -128,7 +139,8 @@ async function getMenu() {
 /* 営業日(この時刻より前は前日扱い)。売切は営業日が変わると自動で解除する */
 const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR ?? 4) || 0, 0), 12);
 const bizDay = () => { const d = new Date(Date.now() - DAY0 * 3600e3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const pmap = (list, mode) => { const p = {}; list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden && inMode(m, mode) }; }); return p; };
+/* nm = 飲み放題で頼める(飲み放題の対象で売り切れでない。非表示・営業に関係なく頼める) */
+const pmap = (list, mode) => { const p = {}; list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden && inMode(m, mode), nm: !!m.nomi && !m.sold }; }); return p; };
 const withDay = (m, sold, day) => { const x = { ...m, sold }; if (sold) x.soldDay = day; else delete x.soldDay; return x; };
 /* 1品の売り切れを切り替える(ホール画面から)。同時に他の端末が保存しても消えないよう、最新のメニューを読んでから書く */
 async function setSold(id, sold) {
@@ -187,7 +199,8 @@ async function saveMenu(list) {
  * 注文は今の区切りに対してだけ受け付けるので、会計後に前のお客様の画面から注文が入ることはない。 */
 const tableId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 function watchTable(id, cb, onErr) {
-  return live(F.doc(TABLES, id), s => s.exists() ? { id, name: s.data().name, session: s.data().session, open: s.data().open === true } : null, cb, onErr);
+  return live(F.doc(TABLES, id), s => { if (!s.exists()) return null; const x = s.data();
+    return { id, name: x.name, session: x.session, open: x.open === true, movedTo: x.movedTo || '', movedSession: x.movedSession || '', nomiUntil: x.nomiUntil ? ms(x.nomiUntil) : 0, nomiSession: x.nomiSession || '', nomiName: x.nomiName || '' }; }, cb, onErr);
 }
 function watchTables(cb, onErr) {
   return F.onSnapshot(TABLES, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name), 'ja', { numeric: true }))),
@@ -203,20 +216,46 @@ async function renameTable(id, name) { await timeout(F.updateDoc(F.doc(TABLES, i
 /* 卓を案内する(利用中にして、新しい来店の区切りを作る)/閉じる(空席に戻して注文を止める) */
 async function openTable(id) { await timeout(F.updateDoc(F.doc(TABLES, id), { open: true, session: rid(), openedAt: F.serverTimestamp() })); return { ok: true }; }
 async function closeTable(id) { await timeout(F.updateDoc(F.doc(TABLES, id), { open: false, session: rid() })); return { ok: true }; }
+/* 席移動:利用中の卓のお客様を空席へ移す。未会計の注文・飲み放題・客数をそのまま引き継ぎ、元の卓は空席にする。
+   移動先は元の卓と同じ来店の区切りを使うので、お客様の画面は移動先の卓に自動で切り替わる */
+async function moveTable(fromId, toId) {
+  if (fromId === toId) return { ok: false, error: '同じ卓です。' };
+  const [fs, ts] = await Promise.all([timeout(F.getDoc(F.doc(TABLES, fromId))), timeout(F.getDoc(F.doc(TABLES, toId)))]);
+  if (!fs.exists() || !ts.exists()) return { ok: false, error: '卓が見つかりません。' };
+  const f = fs.data(), to = ts.data();
+  if (f.open !== true) return { ok: false, error: '移動元の卓が利用中ではありません。' };
+  if (to.open === true) return { ok: false, error: '移動先の卓が利用中です。空席を選んでください。' };
+  const session = f.session;
+  const q = await timeout(F.getDocs(F.query(LINES, F.where('session', '==', session), F.where('paid', '==', false))), 20000);
+  const refs = q.docs.filter(d => d.data().tableId === fromId).map(d => F.doc(LINES, d.id));
+  for (let i = 0; i < refs.length; i += 400) {
+    const b = F.writeBatch(db);
+    refs.slice(i, i + 400).forEach(r => b.update(r, { tableId: toId, table: to.name }));
+    await timeout(b.commit(), 20000);
+  }
+  const carry = {};
+  ['nomiSession', 'nomiName', 'nomiStart', 'nomiUntil', 'guests', 'style', 'guestsSession'].forEach(k => { const v = f[k]; if (v !== undefined) carry[k] = v && typeof v.toMillis === 'function' ? F.Timestamp.fromMillis(v.toMillis()) : v; });
+  const b = F.writeBatch(db);
+  b.update(F.doc(TABLES, toId), { ...carry, open: true, session, movedTo: '', movedSession: '' });
+  b.update(F.doc(TABLES, fromId), { open: false, session: rid(), movedTo: toId, movedSession: session });
+  await timeout(b.commit());
+  return { ok: true, from: f.name, to: to.name, count: refs.length };
+}
 
 /* ---------- 注文(お客様) ---------- */
+const FEE_KINDS = ['seat', 'course', 'nomi'];   /* 席料・コース・飲み放題の料金(厨房に出さない) */
 function lineDoc(orderId, i, d) {
   return [F.doc(LINES, orderId + '_' + i), {
     kind: d.kind, orderId, table: d.table, tableId: d.tableId, session: d.session, itemId: d.itemId, name: d.name, price: d.price, qty: d.qty, note: d.note || '',
     at: F.serverTimestamp(), uid: auth.currentUser.uid,
     /* 席料は厨房・ホールに出さないので、最初から調理済・提供済にしておく */
-    cooked: d.kind === 'seat', cookedAt: null, served: d.kind === 'seat', servedAt: null, paid: d.kind === 'call', paidAt: null, payId: ''
+    cooked: FEE_KINDS.includes(d.kind), cookedAt: null, served: FEE_KINDS.includes(d.kind), servedAt: null, paid: d.kind === 'call', paidAt: null, payId: ''
   }];
 }
 
 /* ---------- スタッフが入力する注文(口頭で聞いた注文・席料) ----------
  * 空席の卓なら、案内(利用中)にしてから入力する。注文はお客様のスマホからの注文と同じく厨房に表示される。 */
-async function staffOrder({ tableId, items = [], seat = null, menu = [] }) {
+async function staffOrder({ tableId, items = [], seat = null, course = null, nomi = null, guests = 0, style = '', menu = [] }) {
   const ref = F.doc(TABLES, tableId);
   let t = await timeout(F.getDoc(ref));
   if (!t.exists()) return { ok: false, error: 'この卓は登録されていません。' };
@@ -229,13 +268,28 @@ async function staffOrder({ tableId, items = [], seat = null, menu = [] }) {
   items.forEach(it => { const m = byId.get(it.id); if (!m) return;
     docs.push(lineDoc(orderId, docs.length, { kind: 'item', table, tableId, session, itemId: m.id, name: m.name, price: m.price, qty: it.qty, note: it.note || '' })); });
   if (seat && seat.qty > 0) docs.push(lineDoc(orderId, docs.length, { kind: 'seat', table, tableId, session, itemId: 'SEAT', name: '席料', price: seat.price, qty: seat.qty }));
+  /* コース・飲み放題の料金(人数分)。厨房には出さない */
+  if (course && course.qty > 0) docs.push(lineDoc(orderId, docs.length, { kind: 'course', table, tableId, session, itemId: 'C_' + course.id, name: String(course.name).slice(0, 40), price: course.price, qty: course.qty }));
+  if (nomi && nomi.qty > 0) docs.push(lineDoc(orderId, docs.length, { kind: 'nomi', table, tableId, session, itemId: 'N_' + nomi.id, name: String(nomi.name).slice(0, 40), price: nomi.price, qty: nomi.qty }));
   if (!docs.length) return { ok: false, error: '入力された商品がありません。' };
   for (let i = 0; i < docs.length; i += CHUNK) {
     const b = F.writeBatch(db);
     docs.slice(i, i + CHUNK).forEach(([r, data]) => b.set(r, data));
     await timeout(b.commit());
   }
+  /* 飲み放題の開始:今の来店の区切りに対して、終わりの時刻を卓に記録(お客様の画面に飲み放題メニューが出る) */
+  /* 飲み放題付きコースも同じく時間を数える */
+  const nm = nomi && nomi.qty > 0 ? nomi : course && course.qty > 0 && course.nomi ? course : null;
+  const tu = {};
+  if (nm) Object.assign(tu, { nomiSession: session, nomiName: String(nm.name).slice(0, 40), nomiStart: F.serverTimestamp(), nomiUntil: F.Timestamp.fromMillis(Date.now() + (Number(nm.min) || 90) * 60000) });
+  if (guests > 0) Object.assign(tu, { guests: Math.min(99, guests), style: String(style).slice(0, 40), guestsSession: session });   /* 案内したときの客数・プラン */
+  if (Object.keys(tu).length) await timeout(F.updateDoc(ref, tu));
   return { ok: true, table, opened, count: docs.length };
+}
+/* 飲み放題の時間を変える(延長・終了)。終了は until=今 */
+async function setNomiUntil(tableId, untilMs) {
+  await timeout(F.updateDoc(F.doc(TABLES, tableId), { nomiUntil: F.Timestamp.fromMillis(untilMs) }));
+  return { ok: true };
 }
 /* お店の設定(席料の単価など)。スタッフだけが読み書きできる */
 const SETTINGS = F.doc(db, 'config', 'settings');
@@ -248,7 +302,8 @@ async function placeOrder({ table, tableId, session, orderId, items, menu, retry
   try {
     await anon();
     const docs = items.map((it, i) => { const m = byId.get(it.id);
-      return lineDoc(orderId, i, { kind: 'item', table, tableId, session, itemId: m.id, name: m.name, price: m.price, qty: it.qty, note: it.note }); });
+      return m.free ? lineDoc(orderId, i, { kind: 'free', table, tableId, session, itemId: m.base, name: m.name, price: 0, qty: it.qty, note: it.note })   /* 飲み放題(0円) */
+        : lineDoc(orderId, i, { kind: 'item', table, tableId, session, itemId: m.id, name: m.name, price: m.price, qty: it.qty, note: it.note }); });
     for (let i = 0; i < docs.length; i += CHUNK) {
       const part = docs.slice(i, i + CHUNK);
       /* 送り直しのときだけ、前回の分が届いていないか確かめる(二重登録の防止)。通常の注文では確認を省いて速く送る */
@@ -264,6 +319,7 @@ async function placeOrder({ table, tableId, session, orderId, items, menu, retry
       /* 会計が済んで区切りが変わっていたら(または空席になっていたら)、その旨を返す */
       const t = await F.getDoc(F.doc(TABLES, tableId)).catch(() => null);
       if (t && (!t.exists() || t.data().session !== session || t.data().open !== true)) return { ok: false, ended: true };
+      if (items.some(it => (byId.get(it.id) || {}).free)) { const u = t && t.exists() && t.data().nomiUntil; if (!u || ms(u) <= Date.now() || t.data().nomiSession !== session) return { ok: false, stale: true, error: '飲み放題の時間が終わったため、飲み放題のドリンクは注文できませんでした。カートを確認してください。' }; }
       return { ok: false, stale: true, error: 'メニューが更新されたため注文できませんでした。内容を確認して、もう一度「注文を確定する」を押してください。' };
     }
     throw e;
@@ -284,7 +340,7 @@ const BILL_HOURS = 18, PENDING_HOURS = 12;
 function toLine(d) {
   const x = d.data({ serverTimestamps: 'estimate' });
   return { lineId: d.id, orderId: x.orderId, uid: x.uid || '', at: ms(x.at), table: x.table, tableId: x.tableId || '', session: x.session || '', id: x.itemId, name: x.name, price: x.price, qty: x.qty,
-    note: x.note || '', call: x.kind === 'call', seat: x.kind === 'seat', cooked: !!x.cooked, cookedAt: x.cookedAt ? ms(x.cookedAt) : 0,
+    note: x.note || '', call: x.kind === 'call', seat: x.kind === 'seat', fee: x.kind === 'course' || x.kind === 'nomi', free: x.kind === 'free', cooked: !!x.cooked, cookedAt: x.cookedAt ? ms(x.cookedAt) : 0,
     served: !!x.served, servedAt: x.servedAt ? ms(x.servedAt) : 0, paid: !!x.paid, paidAt: x.paidAt ? ms(x.paidAt) : 0, payId: x.payId || '' };
 }
 const fresh = (l, h) => Date.now() - l.at < h * 3600e3;
@@ -415,7 +471,7 @@ function watchOnline(cb) {
   addEventListener('online', f); addEventListener('offline', f); f();
 }
 
-export { VER, getCoupon, useCoupon, recentCoupons, watchColl, putDoc, removeDoc, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
+export { VER, moveTable, getVisitAns, saveVisitAns, getVisitAnswers, setNomiUntil, getCoupon, useCoupon, recentCoupons, watchColl, putDoc, removeDoc, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
   watchTable, watchTables, addTable, deleteTable, renameTable, openTable, closeTable, newSession, watchKitchen, watchHall, setCooked,
   staffOrder, getSettings, saveSettings, setSold,
   signInLine, myUid, isLineUser, getCustomer, createCustomer, updateProfile, recordOrder, watchCustomers, customerLines,
