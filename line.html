@@ -278,11 +278,12 @@ const fmt = t => { if (!t) return '-'; const d = new Date(t); return `${d.getMon
 const ORDER = {
   gender:['男性', '女性', '回答しない'], age:['10代', '20代', '30代', '40代', '50代', '60代以上'],
   source:['Instagram', 'Google検索・マップ', 'グルメサイト', '友人・知人の紹介', '通りがかり', '出汁と卵(昼)', 'その他'],
-  near:['家が近い', '勤務先・学校が近い', 'どちらも近い', 'どちらも近くない']
+  near:['家が近い', '勤務先・学校が近い', 'どちらも近い', 'どちらも近くない'],
+  purpose:['おひとりでお食事', 'おひとりで一杯', '友人・知人とお食事', '友人・知人と飲み会', '職場の仲間とランチ', '職場の仲間と飲み会', '仕事の会食・接待', 'デート', '家族でお食事', 'お祝い・記念日', 'その他']
 };
 const HOURS = [...Array.from({ length:20 }, (_, i) => i + 4), 0, 1, 2, 3];
 const hourL = h => (Number(h) < 4 ? `翌${h}時` : `${h}時`);
-const LABEL = { gender:'性別', age:'年代', source:'知ったきっかけ', near:'近くに自宅・勤務先' };
+const LABEL = { gender:'性別', age:'年代', source:'知ったきっかけ', near:'近くに自宅・勤務先', purpose:'利用動機(初回来店時)' };
 const RANGES = [
   ['visits', '来店回数', '回'], ['lastDays', '最後の来店から', '日'], ['regDays', '登録してから', '日'], ['spent', '注文額の合計', '円']
 ];
@@ -294,14 +295,14 @@ const partOpts = () => [['', '指定しない']].concat(PARTS.flatMap((p, i) => 
 let customers = [], segments = [], campaigns = [], logs = [], quota = null;
 
 /* ===== 条件に当てはまるか(GASの segMatch_ と同じ) ===== */
-function emptySeg(){ const s = { gender:[], age:[], source:[], near:[], survey:'', part:'', hourFrom:null, hourTo:null }; NUMKEYS.forEach(k => { s[k] = null; }); return s; }
+function emptySeg(){ const s = { gender:[], age:[], source:[], near:[], purpose:[], survey:'', part:'', hourFrom:null, hourTo:null }; NUMKEYS.forEach(k => { s[k] = null; }); return s; }
 function cleanSeg(s){ const o = emptySeg(); Object.keys(o).forEach(k => { if (s && s[k] !== undefined && s[k] !== '') o[k] = Array.isArray(o[k]) ? [...(s[k] || [])] : s[k]; }); return o; }
 function segMatch(seg, c, now){
   const inL = (arr, v) => !arr || !arr.length || arr.includes(v);
   const has = v => v !== '' && v !== null && v !== undefined;
   const num = (v, mn, mx) => (!has(mn) || v >= Number(mn)) && (!has(mx) || v <= Number(mx));
   if (!/^line_/.test(c.uid || '') || c.consent === false) return false;
-  if (!inL(seg.gender, c.gender) || !inL(seg.age, c.age) || !inL(seg.source, c.source) || !inL(seg.near, c.near)) return false;
+  if (!inL(seg.gender, c.gender) || !inL(seg.age, c.age) || !inL(seg.source, c.source) || !inL(seg.near, c.near) || !inL(seg.purpose, c.purpose)) return false;
   if (!num(Number(c.visits) || 0, seg.visitsMin, seg.visitsMax) || !num(Number(c.spent) || 0, seg.spentMin, seg.spentMax)) return false;
   if (has(seg.lastDaysMin) || has(seg.lastDaysMax)) {
     if (!c.lastVisitAt) return false;
@@ -701,7 +702,7 @@ function demo(){
   let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[Math.floor(r() * a.length)];
   const names = ['けんた', 'Yuki', 'さとみ', 'Taro.K', 'あやか', 'ひろし', 'mai', 'りょう', 'なつみ', 'S.Ito'];
   customers = Array.from({ length:40 }, (_, i) => { const v = Math.floor(r() * 7); return { uid:'line_demo' + i, lineName:names[i % 10] + (i >= 10 ? i : ''),
-    gender:pick(ORDER.gender), age:pick(ORDER.age), source:pick(ORDER.source), near:pick(ORDER.near), visits:v, spent:v * 3200,
+    gender:pick(ORDER.gender), age:pick(ORDER.age), source:pick(ORDER.source), near:pick(ORDER.near), purpose:pick(ORDER.purpose), visits:v, spent:v * 3200,
     createdAt:Date.now() - r() * 120 * DAY, lastVisitAt:v ? Date.now() - r() * 90 * DAY : 0, surveyAnsweredAt:0,
     pv:v ? (r() < .4 ? { 0:v } : r() < .7 ? { 1:v } : { 0:1, 1:v }) : {} }; });
   customers.forEach(c => { if (r() < .5) { const sc = () => Math.round(r() * 20) * 5; c.surveyAnsweredAt = 1; c.qsc = { q:sc(), s:sc(), c:sc(), r:sc() }; } });
