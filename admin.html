@@ -14,7 +14,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1203a');
+  add('modulepreload', 'fb.js?v=1206d');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
@@ -86,6 +86,15 @@ main{max-width:920px;margin:0 auto;padding:6px 12px}
 .pts{display:inline-flex;align-items:center;gap:4px 10px;flex-wrap:wrap;font-size:12.5px;color:var(--mute);padding:2px 8px;border-radius:8px;background:#00000030}
 .pts small{font-size:12px}
 .add{display:block;width:100%;padding:14px;border-top:1px solid #ffffff12;color:var(--accent);font-weight:700;text-align:left}
+.fee{max-width:896px;margin:16px auto 0;padding:14px 16px;background:var(--panel);border-radius:12px}
+.fee h2{font-size:16px;font-weight:900;margin:0}
+.fee h3{font-size:13px;color:var(--mute);font-weight:700;margin:14px 0 6px}
+.fee .fhint{font-size:12.5px;color:var(--mute);margin:4px 0 0;line-height:1.6}
+.fee .frow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:6px 0;border-bottom:1px solid #ffffff10}
+.fee .frow .f input{min-height:40px}
+.fee .frow .grow{flex:1;min-width:160px}
+.fee .acts{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.fee .ok{color:#7fd39a;font-size:13px;font-weight:700}
 .addcat{display:block;width:calc(100% - 24px);max-width:896px;margin:16px auto 0;padding:16px;border-radius:12px;border:1px dashed var(--line);color:var(--accent);font-weight:700}
 .empty{padding:14px 12px;font-size:13px;color:var(--mute);border-top:1px solid #ffffff12}
 .state{padding:60px 20px;text-align:center;color:var(--mute)}
@@ -123,6 +132,14 @@ main{max-width:920px;margin:0 auto;padding:6px 12px}
 <p class="note soft" id="demoNote" hidden>デモ表示中です。保存してもお店のメニューは変わりません。</p>
 <p class="note soft" id="importNote" hidden>Firebaseにはまだメニューがありません。<button class="lnk" id="importBtn">スプレッドシートのメニューを取り込む</button>(取り込んだあと「保存する」を押すと反映されます)</p>
 
+<section class="fee" id="fee" hidden>
+  <h2>コース・飲み放題</h2>
+  <p class="fhint">ここで決めた金額が、会計画面の「注文・席料の入力」でコース・飲み放題を選んだときに人数分自動で入ります。飲み放題で頼めるドリンクは、下のメニューの各商品で「飲み放題」にチェックしてください(非表示の商品でも飲み放題では頼めます)。</p>
+  <h3>コース(料理のコース。飲み放題込みのコースは「飲み放題付き」にチェック)</h3><div id="feeC"></div>
+  <h3>飲み放題(単品)</h3><div id="feeN"></div>
+  <div class="acts"><button class="sub" data-fadd="c">＋ コースを追加</button><button class="sub" data-fadd="n">＋ 飲み放題を追加</button><button class="primary" id="feeSave">コース・飲み放題を保存</button><span class="ok" id="feeOk" hidden>保存しました</span></div>
+</section>
+
 <main id="cats"><p class="state">メニューを読み込んでいます…</p></main>
 <button class="addcat" id="addCat" hidden>＋ カテゴリを追加</button>
 
@@ -146,7 +163,7 @@ main{max-width:920px;margin:0 auto;padding:6px 12px}
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor' }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1206d') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -200,7 +217,7 @@ async function call(action, extra){
   if (MODE === 'fb') {   /* Firebase版:メニューはFirebase、写真の保存だけGASを使う */
     const fb = await FBP;
     try {
-      if (action === 'adminMenu') { fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) { S.parts = st.dayparts; if (S.cats.length) render(); } }).catch(() => {}); const menu = await fb.getMenu(); return { ok:true, menu, importable:!menu.length && !!CFG.GAS_URL }; }
+      if (action === 'adminMenu') { fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) { S.parts = st.dayparts; if (S.cats.length) render(); } loadFee(st); }).catch(() => loadFee({})); const menu = await fb.getMenu(); return { ok:true, menu, importable:!menu.length && !!CFG.GAS_URL }; }
       if (action === 'saveMenu') {
         const seen = new Set();
         const items = extra.items.map(it => { let id = String(it.id || '').replace(/[^\w-]/g, '').slice(0, 24); if (!id || seen.has(id)) id = 'm' + uid().replace(/[^\w]/g, ''); seen.add(id); return { ...it, id }; });
@@ -267,6 +284,7 @@ function itemHtml(it, ci, ii, n){
         <label class="ck"><input type="checkbox" data-f="rec"${it.rec ? ' checked' : ''}>おすすめ</label>
         <label class="ck"><input type="checkbox" data-f="sold"${it.sold ? ' checked' : ''}>売り切れ</label>
         <label class="ck"><input type="checkbox" data-f="hidden"${it.hidden ? ' checked' : ''}>非表示</label>
+        ${MODE === 'fb' ? `<label class="ck" title="飲み放題中のお客様が0円で注文できます"><input type="checkbox" data-f="nomi"${it.nomi ? ' checked' : ''}>飲み放題</label>` : ''}
         <label class="ck" title="レジ締め・分析画面の提供時間(平均・目標オーバー)に入れません"><input type="checkbox" data-f="noTime"${it.noTime ? ' checked' : ''}>提供時間の計測から外す</label>
         ${MODE === 'fb' && S.parts.length > 1 ? `<span class="pts" title="どちらも選ばないと、どの営業でも出ます">出す営業${S.parts.map((p, pi) => `<label class="ck"><input type="checkbox" data-part="${pi}"${(it.parts || []).includes(pi) ? ' checked' : ''}>${esc(p.name)}</label>`).join('')}${(it.parts || []).length ? '' : '<small>(すべて)</small>'}</span>` : ''}
         ${(it.opts || []).some(g => g.name) ? `<span class="optn">選択肢 ${it.opts.filter(g => g.name).map(g => esc(g.name)).join('・')}</span>` : ''}
@@ -304,6 +322,49 @@ function refreshLists(){   /* 区分の候補と「カテゴリを移動」の�
 function refreshThumb(it){
   document.querySelectorAll(`.item[data-k="${it.k}"] .thumb`).forEach(el => { el.innerHTML = thumbHtml(it); });
 }
+/* ===== コース・飲み放題(config/settings に保存) ===== */
+const FEE = { c:[], n:[] };
+const fid = () => Math.random().toString(36).slice(2, 8);
+function loadFee(st){
+  FEE.c = (Array.isArray(st.courses) ? st.courses : []).map(x => ({ id:String(x.id || fid()), name:x.name || '', price:x.price ?? '', nomi:!!x.nomi, min:x.min ?? 90 }));
+  FEE.n = (Array.isArray(st.nomiPlans) ? st.nomiPlans : []).map(x => ({ id:String(x.id || fid()), name:x.name || '', price:x.price ?? '', min:x.min ?? 90 }));
+  $('#fee').hidden = false; renderFee();
+}
+function renderFee(){
+  const row = (k, x, i) => `<div class="frow" data-fk="${k}" data-fi="${i}">
+    <label class="f grow">名前<input data-ff="name" value="${esc(x.name)}" maxlength="30" placeholder="${k === 'c' ? '例:おまかせコース' : '例:飲み放題'}"></label>
+    <label class="f">1人あたり(税抜)<input data-ff="price" inputmode="numeric" value="${esc(x.price)}" style="width:110px" placeholder="例:${k === 'c' ? '4000' : '1500'}"></label>
+    ${k === 'c' ? `<label class="ck" style="align-self:center"><input type="checkbox" data-ff="nomi"${x.nomi ? ' checked' : ''}>飲み放題付き</label>` : ''}
+    ${k === 'n' || x.nomi ? `<label class="f">飲み放題の時間(分)<input data-ff="min" inputmode="numeric" value="${esc(x.min)}" style="width:80px"></label>` : ''}
+    <button class="sub danger" data-fdel>削除</button></div>`;
+  $('#feeC').innerHTML = FEE.c.map((x, i) => row('c', x, i)).join('') || '<p class="fhint">まだありません。</p>';
+  $('#feeN').innerHTML = FEE.n.map((x, i) => row('n', x, i)).join('') || '<p class="fhint">まだありません。</p>';
+}
+$('#fee').addEventListener('input', e => {
+  const el = e.target.closest('[data-ff]'), r = e.target.closest('[data-fk]'); if (!el || !r) return;
+  const x = FEE[r.dataset.fk][+r.dataset.fi], f = el.dataset.ff;
+  if (f === 'nomi') { x.nomi = el.checked; renderFee(); $('#feeOk').hidden = true; return; }
+  x[f] = f === 'name' ? el.value : digits(el.value); if (f !== 'name' && el.value !== x[f]) el.value = x[f];
+  $('#feeOk').hidden = true;
+});
+$('#fee').addEventListener('click', e => {
+  const a = e.target.closest('[data-fadd]'), d = e.target.closest('[data-fdel]');
+  if (a) { const k = a.dataset.fadd; FEE[k].push(k === 'c' ? { id:fid(), name:'', price:'' } : { id:fid(), name:'飲み放題', price:'', min:90 }); renderFee(); }
+  if (d) { const r = d.closest('[data-fk]'); FEE[r.dataset.fk].splice(+r.dataset.fi, 1); renderFee(); }
+  $('#feeOk').hidden = true;
+});
+$('#feeSave').addEventListener('click', async () => {
+  const bad = [...FEE.c, ...FEE.n].find(x => !String(x.name).trim() || x.price === '');
+  if (bad) return snack('名前と金額が空のコース・飲み放題があります。入れるか削除してください。');
+  if ([...FEE.n, ...FEE.c.filter(x => x.nomi)].some(x => !(Number(x.min) > 0))) return snack('飲み放題の時間(分)を入れてください。');
+  const courses = FEE.c.map(x => ({ id:x.id, name:x.name.trim(), price:Number(x.price) || 0, nomi:!!x.nomi, ...(x.nomi ? { min:Math.min(Number(x.min) || 90, 600) } : {}) }));
+  const nomiPlans = FEE.n.map(x => ({ id:x.id, name:x.name.trim(), price:Number(x.price) || 0, min:Math.min(Number(x.min) || 90, 600) }));
+  $('#feeSave').disabled = true;
+  try { await (await FBP).saveSettings({ courses, nomiPlans }); $('#feeOk').hidden = false; }
+  catch (er) { snack('保存できませんでした。通信状況を確認してください。'); }
+  $('#feeSave').disabled = false;
+});
+
 function setDirty(v = true){
   S.dirty = v; $('#dirty').hidden = !v; $('#save').disabled = !v || S.saving; $('#save').textContent = S.saving ? '保存中…' : '保存する';
 }
@@ -455,7 +516,7 @@ $('#save').addEventListener('click', async () => {
     if (bad) return snack(`「${bad.name}」の選択肢に、項目名か選べるものが空のものがあります。入れるか削除してください。`);
   }
   const items = S.cats.flatMap(c => c.items.map(it => ({ id:it.id, group:c.group.trim(), cat:c.name.trim(), name:it.name.trim(), price:Number(it.price) || 0, cost:it.cost === '' || it.cost == null ? null : Number(it.cost),
-    desc:it.desc, img:it.img, badge:it.badge.trim(), rec:it.rec, sold:it.sold, hidden:it.hidden, noTime:!!it.noTime,
+    desc:it.desc, img:it.img, badge:it.badge.trim(), rec:it.rec, sold:it.sold, hidden:it.hidden, noTime:!!it.noTime, nomi:!!it.nomi,
     parts:(it.parts || []).filter(pi => pi < S.parts.length),
     opts:(it.opts || []).map(g => ({ name:g.name.trim(), choices:g.choices, required:g.required !== false, multi:!!g.multi })) })));
   S.saving = true; setDirty();
@@ -488,7 +549,7 @@ function fill(menu){
       const key = (m.group || '') + '\u0001' + (m.cat || '');
       if (!map.has(key)) map.set(key, { name:m.cat || '', group:m.group || '', items:[] });
       map.get(key).items.push({ k:uid(), id:String(m.id), name:m.name || '', price:m.price ?? '', cost:m.cost ?? '', desc:m.desc || '', img:m.img || '', badge:m.badge || '',
-        rec:!!m.rec, sold:!!m.sold, hidden:!!m.hidden, noTime:!!m.noTime, open:open.has(String(m.id)),
+        rec:!!m.rec, sold:!!m.sold, hidden:!!m.hidden, noTime:!!m.noTime, nomi:!!m.nomi, open:open.has(String(m.id)),
         parts:Array.isArray(m.parts) ? m.parts.filter(x => typeof x === 'number') : [],
         opts:Array.isArray(m.opts) ? m.opts.map(g => ({ name:g.name || '', choices:Array.isArray(g.choices) ? g.choices : [], required:g.required !== false, multi:!!g.multi })) : [] });
     });
