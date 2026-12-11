@@ -14,7 +14,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1206a');
+  add('modulepreload', 'fb.js?v=1211a');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -47,6 +47,11 @@ button:disabled{cursor:default}
 .tool svg{width:26px;height:26px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .pills{display:flex;gap:8px;padding:6px 14px 12px;overflow-x:auto;scrollbar-width:none}
 .pills::-webkit-scrollbar{display:none}
+.nomibar{display:flex;align-items:center;gap:10px;margin:0 14px 10px;padding:9px 14px;border-radius:12px;background:#1f3a2a;color:#d6f5e0;font-size:14px;font-weight:700}
+.nomibar b{font-size:18px;color:#fff}
+.nomibar.soon{background:#4a2f12;color:#ffe2b8}
+.nomibar span{margin-left:auto;font-size:12.5px;font-weight:500;opacity:.85}
+.pr.free{color:#7fd39a}
 .pill{flex:none;padding:8px 18px;border-radius:999px;background:var(--chip);color:#d9d3c7;font-weight:700;font-size:14px}
 .pill[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .notice{padding:9px 14px;font-size:12.5px;background:#4a2a22;color:#ffd9cf}
@@ -208,6 +213,7 @@ button:disabled{cursor:default}
 .opts button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .consent{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:#d2ccc0;line-height:1.5}
 .consent input{flex:none;width:22px;height:22px;margin-top:1px;accent-color:var(--accent)}
+.rsv .lead b{color:var(--text)}
 .survey .err{padding:10px 12px;border-radius:8px;background:#4a2a22;color:#ffd9cf;font-size:13.5px}
 .friend{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#06c75522;font-size:12.5px;color:#d9f5e3}
 .friend span{flex:1}
@@ -238,6 +244,7 @@ button:disabled{cursor:default}
     </button>
   </div>
   <div class="pills" id="pills"></div>
+  <div class="nomibar" id="nomiBar" hidden role="status"></div>
   <div class="notice" id="noTable" hidden>卓番号を読み取れませんでした。卓上のQRコードをもう一度読み取ってください。</div>
   <div class="friend" id="friend" hidden><span>LINEで友だち追加すると、お得なお知らせが届きます</span><button id="friendBtn">友だち追加</button></div>
   <div class="notice soft" id="demoNote" hidden>デモ表示中です(サンプルのメニューを表示しています)</div>
@@ -281,9 +288,20 @@ button:disabled{cursor:default}
     <fieldset><legend>年代</legend><div class="opts" data-q="age"></div></fieldset>
     <fieldset><legend>このお店を知ったきっかけ</legend><div class="opts" data-q="source"></div></fieldset>
     <fieldset><legend>お店の近くに、ご自宅やお勤め先はありますか？<small class="hint">歩いて・自転車で来られるくらいなら「近い」でOKです</small></legend><div class="opts" data-q="near"></div></fieldset>
+    <fieldset><legend>今日はどんなご利用ですか？<small class="hint">いちばん近いものをお選びください</small></legend><div class="opts" data-q="purpose"></div></fieldset>
     <label class="consent"><input type="checkbox" id="consent"> <span id="consentText"></span></label>
     <p class="err" id="surveyErr" hidden></p>
     <button class="primary" id="surveyGo" type="submit">回答してメニューを見る</button>
+  </form>
+</div>
+<div class="survey rsv" id="rsurvey" hidden role="dialog" aria-modal="true" aria-labelledby="rsTitle">
+  <form id="rsForm" novalidate>
+    <h2 id="rsTitle">またのご来店ありがとうございます</h2>
+    <p class="lead">2つだけ教えてください(10秒ほどで終わります)。</p>
+    <fieldset><legend>今日はどんなご利用ですか？<small class="hint">いちばん近いものをお選びください</small></legend><div class="opts" data-r="purpose"></div></fieldset>
+    <fieldset><legend>今回また来ていただいたきっかけは何ですか？<small class="hint">当てはまるものをいくつでもお選びください</small></legend><div class="opts" data-r="reasons"></div></fieldset>
+    <p class="err" id="rsErr" hidden></p>
+    <button class="primary" id="rsGo" type="submit">回答してメニューを見る</button>
   </form>
 </div>
 <div class="nearask" id="nearAsk" hidden role="dialog" aria-labelledby="nearTitle">
@@ -304,7 +322,7 @@ const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名�
 /* 保存先: Firebaseが設定されていればFirebase、なければGAS、どちらもなければデモ */
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1206a') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1211a') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -404,7 +422,7 @@ async function post(body){
 
 /* ===== 状態 ===== */
 const CART_KEY = 'mo_cart_' + TABLE;
-const S = { menu:[], sig:'', group:'all', cart:{}, draft:null, pendingId:null, sending:false, view:null, tbl:null, session:null, ended:false, cartSession:null, lineReady:!LINE_REQ, lineUid:'' };
+const S = { raw:[], base:[], nomi:null, nomiOn:false, menu:[], sig:'', group:'all', cart:{}, draft:null, pendingId:null, sending:false, view:null, tbl:null, session:null, ended:false, cartSession:null, lineReady:!LINE_REQ, lineUid:'' };
 (() => { const c = store.get(CART_KEY, null); if (c && Date.now() - c.at < 2 * 3600e3) { S.cart = c.lines || {}; S.cartSession = c.session || null; } })();
 /* 注文できる状態か(Firebase版は卓の情報が届いていて、会計済になっていないこと) */
 const canOrder = () => !!TABLE && S.lineReady && (MODE !== 'fb' || (!!S.tbl && S.tbl.open && !S.ended && S.session !== null));
@@ -490,13 +508,22 @@ function recCard(m){
     : `<button class="rec-card txt" data-act="item" data-id="${esc(m.id)}"><small>おすすめ</small><b>${esc(m.name)}</b><i>${yen(m.price)}</i></button>`;
 }
 /* 写真がある商品は大きな写真つき、ない商品は文字だけの行 */
+const priceTxt = m => m.free ? '<span class="free">飲み放題</span>' : yen(m.price);
+function renderNomi(){
+  const el = $('#nomiBar'); if (!el) return;
+  el.hidden = !S.nomiOn; if (!S.nomiOn) return;
+  const left = Math.max(0, Math.ceil((S.nomi.until - Date.now()) / 60000)), d = new Date(S.nomi.until);
+  el.classList.toggle('soon', left <= 15);
+  el.innerHTML = `${esc(S.nomi.name || '飲み放題')} 残り<b>${left}分</b><span>${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}まで${left <= 15 ? ' ・ まもなく終了です' : ''}</span>`;
+}
+setInterval(() => { const was = S.nomiOn; if (was !== nomiActive()) { rebuildMenu(); if (was) toast('飲み放題の時間が終わりました'); } else renderNomi(); }, 15000);
 function card(m){
   const attrs = `data-act="item" data-id="${esc(m.id)}"${m.sold ? ' disabled' : ''}`;
   if (!m.img) return `<button class="item txt${m.sold ? ' sold' : ''}" ${attrs}><span class="qty-dot" hidden></span>
-    <span class="info"><span class="nm">${esc(m.name)}${m.badge && !m.sold ? `<span class="tag">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="so">売り切れ</span>' : ''}</span><span class="pr">${yen(m.price)}</span></span></button>`;
+    <span class="info"><span class="nm">${esc(m.name)}${m.badge && !m.sold ? `<span class="tag">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="so">売り切れ</span>' : ''}</span><span class="pr${m.free ? ' free' : ''}">${priceTxt(m)}</span></span></button>`;
   return `<button class="item pic${m.sold ? ' sold' : ''}" ${attrs}>
     <span class="photo">${tile(m)}${m.badge && !m.sold ? `<span class="badge">${esc(m.badge)}</span>` : ''}${m.sold ? '<span class="stamp">売り切れ</span>' : ''}<span class="qty-dot" hidden></span></span>
-    <span class="info"><span class="nm">${esc(m.name)}</span><span class="pr">${yen(m.price)}</span></span></button>`;
+    <span class="info"><span class="nm">${esc(m.name)}</span><span class="pr${m.free ? ' free' : ''}">${priceTxt(m)}</span></span></button>`;
 }
 function updateDots(){
   document.querySelectorAll('.item').forEach(el => {
@@ -694,9 +721,22 @@ function applyMenu(list){
   /* 今の営業(昼・夜)の商品だけを出す。店名も営業ごとに切り替える */
   const mode = typeof list.mode === 'number' ? list.mode : null; S.mode = mode;
   if ('shop' in list) { setShop(list.shop); store.set(SHOP_CACHE, list.shop || ''); }
-  const menu = list.filter(m => !m.hidden && (mode == null || !Array.isArray(m.parts) || !m.parts.length || m.parts.includes(mode))).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' })), sig = JSON.stringify(menu);
+  S.raw = list.filter(m => m.nomi).map(m => ({ ...m, id:String(m.id) }));
+  S.base = list.filter(m => !m.hidden && !m.free && (mode == null || !Array.isArray(m.parts) || !m.parts.length || m.parts.includes(mode))).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' }));
+  /* 次回すぐ出すための控え(今の営業の商品+飲み放題の対象。飲み放題だけの商品は非表示として控える) */
+  store.set(MENU_CACHE, [...S.base, ...S.raw.filter(m => !S.base.some(b => b.id === m.id)).map(m => ({ ...m, hidden:true }))]);
+  rebuildMenu();
+}
+/* 飲み放題:卓に記録された今の来店の飲み放題の時間内だけ、対象のドリンクを0円で出す */
+const nomiActive = () => !!S.nomi && !!S.nomi.until && S.nomi.session === S.session && S.session !== null && Date.now() < S.nomi.until;
+function rebuildMenu(){
+  S.nomiOn = nomiActive();
+  const free = S.nomiOn ? S.raw.filter(m => !m.sold).map(m => ({ ...m, id:'nomi_' + m.id, base:m.id, price:0, free:true, cat:'飲み放題', group:'飲み放題', rec:false, hidden:false, badge:'' })) : [];
+  if (!S.nomiOn && S.tbl) { const gone = Object.keys(S.cart).filter(k => k.startsWith('nomi_')); if (gone.length) { gone.forEach(k => delete S.cart[k]); saveCart(); } }
+  const menu = [...free, ...S.base], sig = JSON.stringify(menu);
+  renderNomi();
   if (sig === S.sig) return;
-  S.sig = sig; S.menu = menu; store.set(MENU_CACHE, menu);
+  S.sig = sig; S.menu = menu;
   if (S.view === 'item' || S.view === 'cart') { S.dirty = true; renderCartbar(); return; }   /* 操作中は画面を差し替えない */
   renderAll(); spy();
 }
@@ -727,16 +767,23 @@ function onTable(t){
     return;
   }
   S.tbl = t; $('#noTable').hidden = true;
+  S.nomi = t.nomiUntil ? { until:t.nomiUntil, session:t.nomiSession, name:t.nomiName } : null;
   $('#tableChip').hidden = false; $('#tableChip').textContent = '卓 ' + t.name;
   if (S.session === null) {
     /* まだ来店の区切りを受け取っていない:利用中なら受け取って注文開始、空席なら案内を待つ */
     if (!t.open) { $('#closed').hidden = false; document.body.style.overflow = 'hidden'; return; }
     $('#closed').hidden = true; document.body.style.overflow = '';
-    S.session = t.session;
+    S.session = t.session; setTimeout(checkVisitAsk, 0);
     if (S.cartSession && S.cartSession !== t.session) { S.cart = {}; }   /* 前回の来店のカートは使わない */
     saveCart();
+  } else if (t.movedTo && t.movedSession === S.session) {   /* 席移動:移動先の卓の画面に切り替える(注文の続き・カートを引き継ぐ) */
+    const u = new URL(location.href); u.searchParams.set('t', t.movedTo);
+    try { const c = store.get(CART_KEY, null); if (c) store.set('mo_cart_' + t.movedTo, c); } catch (e) {}
+    toast('お席が移動になりました'); setTimeout(() => location.replace(u.toString()), 900); return;
   } else if (t.session !== S.session || !t.open) showEnded();   /* 会計済・空席になった */
   else if (S.ended) hideEnded();
+  const was = S.nomiOn; rebuildMenu();
+  if (!was && S.nomiOn) toast('飲み放題が始まりました。飲み放題メニューから注文できます');
 }
 /* ===== LINEログインと初回アンケート ===== */
 const loadScript = src => new Promise((ok, ng) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ng(new Error('LINEの部品を読み込めませんでした')); document.head.appendChild(s); });
@@ -773,7 +820,8 @@ async function lineStart(){
     step = 'customer'; const c = await fb.getCustomer(uid);
     if (!c) { lineGate('off'); return openSurvey(name, picture); }
     if ((name && name !== c.lineName) || (picture && picture !== c.picture)) fb.updateProfile(uid, { lineName:name || c.lineName || '', picture:picture || c.picture || '' }).catch(() => {});
-    lineDone();   /* 登録済みのお客様にはアンケートを出さない(新しく増えた質問も聞かない) */
+    S.cust = c;
+    lineDone();   /* 登録済みのお客様には初回アンケートは出さない(2回目以降は来店ごとの短いアンケートだけ) */
   } catch (e) {
     console.error(e);
     if (LINE_REQ) lineGate('error', lineWhy(step, e));
@@ -792,7 +840,7 @@ function lineWhy(step, e){
   return '電波の良い場所で、もう一度お試しください。' + raw;
 }
 async function lineDone(){
-  S.lineReady = true; lineGate('off'); renderCartbar();
+  S.lineReady = true; lineGate('off'); renderCartbar(); checkVisitAsk();
   /* 友だちでなければ「友だち追加」ボタンを出す */
   if (CFG.LINE_OA_ID) try { const f = await liff.getFriendship(); $('#friend').hidden = !!f.friendFlag; } catch (e) {}
 }
@@ -804,14 +852,65 @@ const QS = {
   gender:['男性', '女性', '回答しない'],
   age:['10代', '20代', '30代', '40代', '50代', '60代以上'],
   source:['Instagram', 'Google検索・マップ', 'グルメサイト', '友人・知人の紹介', '通りがかり', '出汁と卵(昼)', 'その他'],
-  near:['家が近い', '勤務先・学校が近い', 'どちらも近い', 'どちらも近くない']
+  near:['家が近い', '勤務先・学校が近い', 'どちらも近い', 'どちらも近くない'],
+  purpose:[]   /* 利用動機:昼と夜で選択肢を変える(下の purposeOpts) */
 };
+const PURPOSE = { lunch:['おひとりでお食事', '友人・知人とお食事', '職場の仲間とランチ', '家族でお食事', 'デート', 'その他'],
+  night:['おひとりでお食事', 'おひとりで一杯', '友人・知人とお食事', '友人・知人と飲み会', '職場の仲間と飲み会', '仕事の会食・接待', 'デート', '家族でお食事', 'お祝い・記念日', 'その他'] };
+/* 今の営業が夜(2番目以降)なら夜の選択肢。営業が分からないときは16時以降を夜とみなす */
+const purposeOpts = () => (typeof S.mode === 'number' ? S.mode >= 1 : new Date().getHours() >= 16) ? PURPOSE.night : PURPOSE.lunch;
+/* ===== 来店ごとのアンケート(2回目以降):利用動機と再来店のきっかけ ===== */
+const REASONS = ['美味しくて覚えていたから', 'SNSでまた見かけたから', 'LINEのお知らせを見たから', '勤務先・学校から近いから', '家から近いから', '食べたいメニューがあったから', 'お店の雰囲気・居心地が良いから', 'スタッフの接客が良かったから', '価格・コスパが良いから', '友人・家族に誘われたから', '近くに用事があったから', 'その他'];
+const RANS = { reasons:[] };
+const VA_KEY = (u, s) => 'mo_va_' + u + '_' + s;
+async function checkVisitAsk(){
+  const uid = S.lineUid, ses = S.session;
+  if (!uid || !ses || !S.lineReady || S.vaBusy) return;
+  if (store.get(VA_KEY(uid, ses))) return;
+  /* 初回アンケートに答えたばかり:その答えを今回の来店の回答として残す */
+  if (S.firstPurpose) { const p = S.firstPurpose; S.firstPurpose = null; (await FBP).saveVisitAns(uid, ses, { purpose:p, first:true, part:S.mode }).then(() => store.set(VA_KEY(uid, ses), 1)).catch(() => {}); return; }
+  const c = S.cust; if (!c || !(Number(c.visits) > 0) || c.lastSession === ses) return;   /* 1回目の来店中・この来店ですでに注文済みなら聞かない */
+  S.vaBusy = true;
+  try {
+    const done = await (await FBP).getVisitAns(uid, ses);
+    if (done) { store.set(VA_KEY(uid, ses), 1); return; }
+    $('#rsurvey [data-r="purpose"]').innerHTML = purposeOpts().map(v => `<button type="button" data-v="${esc(v)}" aria-pressed="${RANS.purpose === v}">${esc(v)}</button>`).join('');
+    $('#rsurvey [data-r="reasons"]').innerHTML = REASONS.map(v => `<button type="button" data-v="${esc(v)}" aria-pressed="${RANS.reasons.includes(v)}">${esc(v)}</button>`).join('');
+    $('#rsurvey').hidden = false; document.body.style.overflow = 'hidden';
+  } catch (e) { /* 確認できないときは注文を止めない */ }
+  finally { S.vaBusy = false; }
+}
+$('#rsurvey').addEventListener('click', e => {
+  const b = e.target.closest('.opts button'); if (!b) return;
+  const k = b.parentElement.dataset.r, v = b.dataset.v;
+  if (k === 'reasons') {   /* きっかけは複数選べる */
+    const i = RANS.reasons.indexOf(v); if (i >= 0) RANS.reasons.splice(i, 1); else RANS.reasons.push(v);
+    b.setAttribute('aria-pressed', i < 0); return;
+  }
+  RANS[k] = v;
+  b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+$('#rsForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = t => { $('#rsErr').hidden = false; $('#rsErr').textContent = t; };
+  if (!RANS.purpose || !RANS.reasons.length) return err('まだ選ばれていない質問があります。2つとも選んでください(きっかけはいくつでも選べます)。');
+  $('#rsGo').disabled = true; $('#rsErr').hidden = true;
+  try {
+    await (await FBP).saveVisitAns(S.lineUid, S.session, { purpose:RANS.purpose, reasons:RANS.reasons, part:S.mode });
+    store.set(VA_KEY(S.lineUid, S.session), 1);
+    $('#rsurvey').hidden = true; document.body.style.overflow = ''; toast('ご回答ありがとうございます');
+  } catch (er) {
+    if (/permission/i.test(String(er && (er.code || er.message)))) { store.set(VA_KEY(S.lineUid, S.session), 1); $('#rsurvey').hidden = true; document.body.style.overflow = ''; }   /* すでに回答済み */
+    else err('送信できませんでした。電波の良い場所で、もう一度押してください。');
+  }
+  $('#rsGo').disabled = false;
+});
 const ANS = {}; let profile = {};
 function openSurvey(name, picture){
   profile = { lineName:name || '', picture:picture || '' };
   document.querySelectorAll('#survey .opts').forEach(box => {
     const q = box.dataset.q;
-    box.innerHTML = QS[q].map(v => `<button type="button" data-v="${esc(v)}" aria-pressed="${ANS[q] === v}">${esc(v)}</button>`).join('');
+    box.innerHTML = (q === 'purpose' ? purposeOpts() : QS[q]).map(v => `<button type="button" data-v="${esc(v)}" aria-pressed="${ANS[q] === v}">${esc(v)}</button>`).join('');
   });
   $('#consentText').textContent = `回答内容とLINEのお名前・プロフィール画像を、${CFG.SHOP_NAME}からのお知らせやサービス向上のために利用することに同意します。`;
   $('#survey').hidden = false; document.body.style.overflow = 'hidden';
@@ -846,6 +945,7 @@ $('#surveyForm').addEventListener('submit', async e => {
     const fb = await FBP;
     await fb.createCustomer(S.lineUid, { ...profile, ...ANS, consent:true, consentAt:new Date() });
     $('#survey').hidden = true; document.body.style.overflow = '';
+    S.firstPurpose = ANS.purpose; S.cust = { visits:0 };
     lineDone();
   } catch (er) { err('送信できませんでした。電波の良い場所で、もう一度押してください。'); }
   $('#surveyGo').disabled = false;
