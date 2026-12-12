@@ -6,7 +6,8 @@
  *   StaffTools.init({ fbp:import('./fb.js'), snack:(text)=>{}, onAdded:(r)=>{} }) を呼ぶ。
  *   ボタンからは StaffTools.openEntry(卓ID, 'menu'|'seat') / openSold() / openGuide() を呼ぶ。 */
 (() => {
-  const CFG = Object.assign({ SEAT_FEE:'' }, window.MO_CONFIG || {});
+  const CFG = Object.assign({ SEAT_FEE:'', TAX_RATE:0.10 }, window.MO_CONFIG || {});
+  const TXS = Number(CFG.TAX_RATE) ? '税抜' : '税込';   /* 金額の表記 */
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
   const mem = {};
@@ -126,7 +127,7 @@
       <div><h3>コース</h3><div class="st-chips" id="stCourses"></div></div>
       <div><h3>飲み放題</h3><div class="st-chips" id="stPlans"></div><p class="st-lead" id="stPlanNote" style="margin-top:6px"></p></div>
       <label>人数<span class="st-stepper"><button data-seat="-1" aria-label="減らす">−</button><output id="stSeatN">1</output><button data-seat="1" aria-label="増やす">＋</button></span></label>
-      <label>席料 1人あたり(税抜)<span><input id="stSeatPrice" inputmode="numeric" aria-label="席料の単価"> 円</span></label>
+      <label>席料 1人あたり(${TXS})<span><input id="stSeatPrice" inputmode="numeric" aria-label="席料の単価"> 円</span></label>
       <p class="st-lead" id="stSeatSum"></p>
       <label style="justify-content:flex-start;font-weight:500;font-size:14px"><input type="checkbox" id="stSeatOn" style="width:20px;height:20px;accent-color:var(--accent,#f6b400)"> 席料をこの注文に含める</label>
     </div>
@@ -231,7 +232,7 @@
     const sp = E.plans.find(x => x.id === E.plan);
     $('stPlanNote').textContent = sp ? `追加した時刻から${sp.min}分間、お客様の注文画面に飲み放題メニュー(0円)が出ます。${nm && left > 0 ? '今の飲み放題は、追加した時刻から数え直しになります。' : ''}` : '';
     const price = Number(E.seatPrice) || 0;
-    $('stSeatSum').textContent = `席料 ${yen(price)} × ${E.seatN}人 = ${yen(price * E.seatN)}(税抜)`;
+    $('stSeatSum').textContent = `席料 ${yen(price)} × ${E.seatN}人 = ${yen(price * E.seatN)}(${TXS})`;
     const pm = E.pick && E.menu.find(m => m.id === E.pick.id);
     $('stPick').hidden = !pm;
     if (pm) $('stPick').innerHTML = `<p class="st-pkt">${esc(pm.name)}</p>` + eGroups(pm).map((g, gi) => `<div class="st-pkg"><span>${esc(g.name)}${g.required !== false ? '' : '(任意)'}</span>
@@ -248,7 +249,7 @@
     const n = its.reduce((a, x) => a + x.qty, 0), sum = its.reduce((a, x) => a + x.m.price * x.qty, 0) + (E.seatOn ? price * E.seatN : 0) + feeSum();
     const t = E.tables.find(x => x.id === E.tableId);
     const extra = [E.seatOn ? '席料' : '', cc ? 'コース' : '', pp ? '飲み放題' : ''].filter(Boolean).join('・');
-    $('stSum').innerHTML = t ? `卓 ${esc(t.name)} ・ ${n}品${extra ? '+' + extra : ''}(税抜)<b>${yen(sum)}</b>` : '卓を選んでください';
+    $('stSum').innerHTML = t ? `卓 ${esc(t.name)} ・ ${n}品${extra ? '+' + extra : ''}(${TXS})<b>${yen(sum)}</b>` : '卓を選んでください';
     $('stSend').disabled = E.sending || !t || (!n && !anyFee) || (E.seatOn && String(E.seatPrice).trim() === '');
     $('stSend').textContent = E.sending ? '送信中…' : n ? '厨房に送る' : pp ? '追加して飲み放題を始める' : '追加する';
   }
@@ -351,14 +352,14 @@
     const food = E.courses.filter(c => !c.nomi), combo = E.courses.filter(c => c.nomi);
     const sec = (title, inner) => inner ? `<div><p class="st-lead" style="margin:0 0 6px">${title}</p><div class="st-chips">${inner}</div></div>` : '';
     $('stGPlans').innerHTML = sec('アラカルト(席料がかかります)', chip('ala', 'アラカルト', `席料 ${G.price === '' ? '未設定' : yen(Number(G.price)) + '/人'}`))
-      + (G.plan === 'ala' ? `<label style="display:flex;align-items:center;gap:8px;font-size:14px">席料 1人あたり(税抜)<input id="stGPrice" inputmode="numeric" value="${esc(G.price)}" style="width:100px;min-height:42px;font-size:16px;text-align:right">円</label>` : '')
+      + (G.plan === 'ala' ? `<label style="display:flex;align-items:center;gap:8px;font-size:14px">席料 1人あたり(${TXS})<input id="stGPrice" inputmode="numeric" value="${esc(G.price)}" style="width:100px;min-height:42px;font-size:16px;text-align:right">円</label>` : '')
       + sec('フードコース', food.map(c => chip('c:' + c.id, esc(c.name), yen(c.price) + '/人')).join(''))
       + sec('飲み放題', E.plans.map(p => chip('n:' + p.id, esc(p.name), `${yen(p.price)}/人・${p.min}分`)).join(''))
       + sec('飲み放題付きコース', combo.map(c => chip('c:' + c.id, esc(c.name), `${yen(c.price)}/人・飲み放題${c.min || 90}分`)).join(''))
       + (E.courses.length || E.plans.length ? '' : '<p class="st-lead">コース・飲み放題はメニュー管理の「コース・飲み放題」で登録できます。</p>');
     const p = gPlan();
     $('stGNeedN').hidden = G.n > 0; $('stGNeedP').hidden = !!p;
-    $('stGSumTxt').innerHTML = G.n && p ? `${G.n}名・${esc(p.name)}<br><b>${yen(p.price * G.n)}</b>(税抜)が自動で入ります` : '人数とご利用を選ぶと案内できます';
+    $('stGSumTxt').innerHTML = G.n && p ? `${G.n}名・${esc(p.name)}<br><b>${yen(p.price * G.n)}</b>(${TXS})が自動で入ります` : '人数とご利用を選ぶと案内できます';
     $('stGGo').disabled = G.busy || !G.n || !p || (p.kind === 'ala' && String(G.price).trim() === '');
     $('stGGo').textContent = G.busy ? '案内しています…' : '案内する';
   }
