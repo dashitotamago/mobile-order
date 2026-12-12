@@ -165,6 +165,7 @@ button:disabled{cursor:default}
 .detail h4{font-size:20px;font-weight:900;margin-top:14px}
 .detail .pr{color:#e9e3d7;font-size:19px;font-weight:700;margin-top:2px}
 .detail .tin{font-size:13px}
+.tinrow{margin:2px 0 0;text-align:right;font-size:12px;color:var(--mute)}
 .detail .desc{font-size:14px;color:#d2ccc0;margin-top:10px}
 .note{display:block;margin-top:16px;font-size:12px;color:var(--mute)}
 .note input{display:block;width:100%;margin-top:6px;padding:12px;border-radius:8px;border:1px solid var(--line);
@@ -369,8 +370,14 @@ const TAX_RND = { floor:Math.floor, ceil:Math.ceil, round:Math.round }[CFG.TAX_R
 const taxOf = n => TAX_RND(Number(n || 0) * TAX_PM / 1000);
 const incl = n => Number(n || 0) + taxOf(n);
 /* 税抜を大きく、税込を( )で小さく 例:780円(858) */
-const price = n => TAX_PM ? `${yen(n)}<small class="tin">(${num(incl(n))})</small>` : yen(n);
+/* 価格を税込で登録しているとき(TAX_RATE:0)は、税抜(10%で割り戻した金額)を大きく、税込を( )で小さく出す。
+   EXCL_DISPLAY_RATE:0 にすると税込だけを出す */
+const EX_PM = TAX_PM ? 0 : Math.round((Number(CFG.EXCL_DISPLAY_RATE ?? 0.10) || 0) * 1000);
+const exOf = n => Math.ceil(Number(n || 0) * 1000 / (1000 + EX_PM) - 1e-9);
+const price = n => TAX_PM ? `${yen(n)}<small class="tin">(${num(incl(n))})</small>`
+  : EX_PM ? `${yen(exOf(n))}<small class="tin">(税込${num(n)})</small>` : yen(n);
 function totals(sub, label){
+  if (!TAX_PM && EX_PM) return `<div class="bill"><span>${label}<small class="tin">(税抜)</small></span><b>${yen(exOf(sub))}</b></div><p class="tinrow">税込 ${yen(sub)}</p>`;
   if (!TAX_PM) return `<div class="bill"><span>${label}</span><b>${yen(sub)}</b></div>`;
   return `<div class="sumrow first"><span>小計(税抜)</span><span>${yen(sub)}</span></div>
     <div class="sumrow"><span>消費税(${TAX_PM / 10}%)</span><span>${yen(taxOf(sub))}</span></div>
@@ -504,11 +511,11 @@ function catHtml(c, i, list){
 function recCard(m){
   return m.img
     ? `<button class="rec-card" data-act="item" data-id="${esc(m.id)}"><span class="photo">${tile(m, BIG_W)}</span>
-       <span class="cap"><b>${esc(m.name)}</b><i>${yen(m.price)}</i></span></button>`
-    : `<button class="rec-card txt" data-act="item" data-id="${esc(m.id)}"><small>おすすめ</small><b>${esc(m.name)}</b><i>${yen(m.price)}</i></button>`;
+       <span class="cap"><b>${esc(m.name)}</b><i>${price(m.price)}</i></span></button>`
+    : `<button class="rec-card txt" data-act="item" data-id="${esc(m.id)}"><small>おすすめ</small><b>${esc(m.name)}</b><i>${price(m.price)}</i></button>`;
 }
 /* 写真がある商品は大きな写真つき、ない商品は文字だけの行 */
-const priceTxt = m => m.free ? '<span class="free">飲み放題</span>' : yen(m.price);
+const priceTxt = m => m.free ? '<span class="free">飲み放題</span>' : price(m.price);
 function renderNomi(){
   const el = $('#nomiBar'); if (!el) return;
   el.hidden = !S.nomiOn; if (!S.nomiOn) return;
@@ -592,7 +599,7 @@ function openCart(msg){
   if (!lines.length) { closeSheet(); if (msg) toast(msg); return; }
   S.view = 'cart';
   sheet('ご注文内容', lines.map(l => { const m = byId(l.id); return `<div class="row">
-      <div class="t"><b>${esc(m.name)}</b><small>${yen(m.price)}${lineNote(l) ? ' / ' + esc(lineNote(l)) : ''}</small></div>
+      <div class="t"><b>${esc(m.name)}</b><small>${price(m.price)}${lineNote(l) ? ' / ' + esc(lineNote(l)) : ''}</small></div>
       <div class="stepper"><button data-act="dec" data-id="${esc(l.key)}" aria-label="減らす">−</button><output>${l.qty}</output><button data-act="inc" data-id="${esc(l.key)}" aria-label="増やす">＋</button></div>
     </div>`; }).join('')
     + `${totals(cartTotal(), '合計')}
@@ -645,7 +652,7 @@ async function openHistory(){
   res.lines.forEach(l => { const k = l.orderId || l.at; if (!orders.has(k)) orders.set(k, []); orders.get(k).push(l); });
   const body = [...orders.values()].map(ls =>
       `<p class="when">${new Date(ls[0].at).toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' })} のご注文</p>`
-      + ls.map(l => `<div class="row"><div class="t"><b>${esc(l.name)}${l.served ? '' : '<span class="wait">準備中</span>'}</b><small>${yen(l.price)} × ${l.qty}${l.note ? ' / ' + esc(l.note) : ''}</small></div><span class="amt">${yen(l.price * l.qty)}</span></div>`).join('')).join('')
+      + ls.map(l => `<div class="row"><div class="t"><b>${esc(l.name)}${l.served ? '' : '<span class="wait">準備中</span>'}</b><small>${price(l.price)} × ${l.qty}${l.note ? ' / ' + esc(l.note) : ''}</small></div><span class="amt">${yen(l.price * l.qty)}</span></div>`).join('')).join('')
     + `${totals(res.total, 'お会計金額')}
        <p class="hint">この卓のご注文をまとめて表示しています。お会計はレジで、卓番号「${esc(tableName())}」をお伝えください。</p>`;
   sheet(title, body);
