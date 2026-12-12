@@ -148,7 +148,8 @@ tbody tr:hover{background:#ffffff08}
 </div>
 
 <script>
-const CFG = Object.assign({ FIREBASE:null, SHOP_NAME:'お店の名前' }, window.MO_CONFIG || {});
+const CFG = Object.assign({ FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10 }, window.MO_CONFIG || {});
+const TXL = Number(CFG.TAX_RATE) ? '(税抜)' : '(税込)';   /* 金額の表記 */
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : 'demo';
 const FBP = MODE === 'fb' ? import('./fb.js?v=1203a') : null;
 const $ = s => document.querySelector(s);
@@ -206,7 +207,7 @@ function render(){
   $('#count').textContent = `${n0(shown.length)}人を表示中${shown.length !== all.length ? `(全${n0(all.length)}人)` : ''}`;
   const av = c => c.picture ? `<img class="av" src="${esc(c.picture)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : `<span class="av">${esc(String(c.lineName || '?').slice(0, 1))}</span>`;
   $('#list').innerHTML = shown.length ? `<table><thead><tr><th>名前</th><th>性別</th><th>年代</th><th class="c-src">きっかけ</th><th class="c-src">近く</th><th class="c-src">利用動機</th>
-      <th class="r">来店回数</th><th>最終来店</th><th class="r">注文額(税抜)</th><th class="c-reg">登録日</th></tr></thead>
+      <th class="r">来店回数</th><th>最終来店</th><th class="r">注文額${TXL}</th><th class="c-reg">登録日</th></tr></thead>
       <tbody>${shown.map(c => `<tr data-uid="${esc(c.uid)}" tabindex="0"><td><span class="who">${av(c)}<span>${esc(c.lineName || '(名前なし)')}</span></span></td>
         <td>${esc(c.gender || '-')}</td><td>${esc(c.age || '-')}</td><td class="c-src">${esc(c.source || '-')}</td><td class="c-src">${esc(c.near || '-')}</td><td class="c-src">${esc(c.purpose || '-')}</td>
         <td class="r num">${n0(c.visits)}回</td><td class="num">${ymd(c.lastVisitAt)}</td><td class="r num">${yen(c.spent)}</td><td class="num c-reg">${ymd(c.createdAt)}</td></tr>`).join('')}</tbody></table>`
@@ -220,7 +221,7 @@ async function openSide(uid){
   const av = c.picture ? `<img class="av" src="${esc(c.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc(String(c.lineName || '?').slice(0, 1))}</span>`;
   $('#sideIn').innerHTML = `<header>${av}<b>${esc(c.lineName || '(名前なし)')}</b><button data-close aria-label="閉じる">✕</button></header>
     <dl class="dl">${Object.keys(LABEL).map(k => `<dt>${LABEL[k]}</dt><dd>${esc(c[k] || '-')}</dd>`).join('')}
-      <dt>来店回数</dt><dd>${n0(c.visits)}回</dd><dt>注文額(税抜)</dt><dd>${yen(c.spent)}</dd>
+      <dt>来店回数</dt><dd>${n0(c.visits)}回</dd><dt>注文額${TXL}</dt><dd>${yen(c.spent)}</dd>
       <dt>最終来店</dt><dd>${ymd(c.lastVisitAt)}</dd><dt>登録日</dt><dd>${ymd(c.createdAt)}</dd></dl>
     <h3>よく頼む商品</h3><ul id="top"><li>読み込み中…</li></ul>
     <h3>来店日</h3><ul id="visits"><li>読み込み中…</li></ul>`;
@@ -243,7 +244,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#side').h
 /* CSV(Excelでそのまま開けるように先頭にBOMを付ける) */
 $('#csv').addEventListener('click', () => {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const rows = [['LINEの名前', '性別', '年代', '知ったきっかけ', '近くに自宅・勤務先', '利用動機(初回)', '来店回数', '注文額(税抜)', '最終来店', '登録日']]
+  const rows = [['LINEの名前', '性別', '年代', '知ったきっかけ', '近くに自宅・勤務先', '利用動機(初回)', '来店回数', '注文額' + TXL, '最終来店', '登録日']]
     .concat(shown.map(c => [c.lineName, c.gender, c.age, c.source, c.near, c.purpose, c.visits || 0, c.spent || 0, ymd(c.lastVisitAt), ymd(c.createdAt)]));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type:'text/csv' }));
