@@ -15,6 +15,7 @@ window.MO_CONFIG = {
   LINE_OA_ID: '@462xwwxj',         // LINE公式アカウントのベーシックID(例: '@123abcde')。入れると、友だちでないお客様に「友だち追加」ボタンを出します
   SHIFT_API_URL: 'https://script.google.com/macros/s/AKfycbz0rDq-wtdhfK8kVhPLdEhj3a7v4p8DyU25tExyRXa-k4oRw0whUIDP44GT2E6wN_eoDQ/exec',
                             // シフトアプリ(harubarushifty)のスタッフ用GAS。レジ締めの人件費に、確定シフトの出勤者・労働時間を使います
+  TAX_RATE: 0,              // 0:価格はすべて税込で登録・表示(消費税を別に足さない) / 0.10:税抜で登録して10%を足す
   SHOP_NAME: '出汁と卵 夜',   // 画面上部とQRカードに表示する店名
   ALLOW_NOTE: false,        // true にすると、お客様が商品ごとにメモ(例:氷なし)を書けます
   POLL_MS: 5000,            // 厨房画面の更新間隔(ミリ秒)
