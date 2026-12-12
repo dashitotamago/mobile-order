@@ -10,7 +10,7 @@
 <script>
 (() => {
   const head = document.head, add = (rel, href) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (rel === 'preconnect') l.crossOrigin = ''; head.appendChild(l); };
-  add('modulepreload', 'fb.js?v=1203c');
+  add('modulepreload', 'fb.js?v=1206c');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();
 </script>
@@ -106,7 +106,7 @@ textarea.in{text-align:left;font-size:14px}
    ・人件費:シフトアプリの確定シフトから、その営業の時間帯に入っている人と時間を自動入力(直せる)
    ===================================================================== */
 const CFG = Object.assign({ FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', DAY_START_HOUR:4 }, window.MO_CONFIG || {});
-const FBP = import('./fb.js?v=1203c');
+const FBP = import('./fb.js?v=1206c');
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const yen = n => '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP');
@@ -117,6 +117,7 @@ const pad = n => String(n).padStart(2, '0');
 const TAX_PM = Math.round((Number(CFG.TAX_RATE) || 0) * 1000);
 const TAX_RND = { floor:Math.floor, ceil:Math.ceil, round:Math.round }[CFG.TAX_ROUND] || Math.floor;
 const incl = n => Number(n || 0) + TAX_RND(Number(n || 0) * TAX_PM / 1000);
+const TXS = TAX_PM ? '税抜' : '税込';   /* 金額の表記 */
 const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR ?? 4) || 0, 0), 12);
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const DENOMS = [10000, 5000, 1000, 500, 100, 50, 10, 5, 1];
@@ -222,7 +223,7 @@ function calc(){
   pays.forEach(p => { by[p.method === 'cash' ? 'cash' : p.method === 'card' ? 'card' : 'unknown'] += p.amount; });
   const sales = by.cash + by.card + by.unknown, subtotal = pays.reduce((a, p) => a + p.subtotal, 0);
   const costOf = new Map(C.menu.map(m => [String(m.id), Number(m.cost) || 0]));
-  const items = pays.flatMap(p => p.lines).filter(l => !l.seat);
+  const items = pays.flatMap(p => p.lines).filter(l => !l.seat && !l.fee);   /* 席料・コース・飲み放題の料金は原価・出数に入れない */
   const cost = items.reduce((a, l) => a + (costOf.get(String(l.id)) || 0) * l.qty, 0);
   const noCost = [...new Set(items.filter(l => !costOf.get(String(l.id))).map(l => l.name))];
   const profit = subtotal - cost;
@@ -276,7 +277,7 @@ function reportText(r){
   L.push(`累計銀行入金 ${yen(r.cumIncl)}`); DENOMS.filter(d => r.cumDet[d]).forEach(d => L.push(`${DNAME[d]} ${r.cumDet[d]}枚`));
   L.push('', '商品点数'); r.rows.forEach(x => L.push(`${x.name} ${x.qty}個`));
   if (r.avgServe != null) L.push('', `平均提供時間 ${r.avgServe.toFixed(1)}分`);
-  L.push('', `売上(税抜) ${n2(r.subtotal)}`, `人件費 ${n2(r.labor)}`, `労働時間 ${r2(r.hours)}時間`);
+  L.push('', `売上(${TXS}) ${n2(r.subtotal)}`, `人件費 ${n2(r.labor)}`, `労働時間 ${r2(r.hours)}時間`);
   if (r.staff.length) { L.push('【出勤者】'); r.staff.forEach(x => L.push(`${x.name}:${r2(x.hours)}時間`)); }
   L.push(`人件費率 ${r.laborRate.toFixed(1)}%`);
   L.push(`提供時間オーバー ${r.over}件(フード${ST.food}分・ドリンク${ST.drink}分)`, '欠品商品');
@@ -295,7 +296,7 @@ function sSales(r){
     <div class="row dash"><span class="lab">クレカ売上</span><b style="font-size:18px">${yen(r.by.card)}</b></div>
     ${r.by.unknown ? `<div class="row dash"><span class="lab">支払方法の記録なし</span><b style="font-size:18px">${yen(r.by.unknown)}</b></div><div class="warn">支払方法が記録されていない会計があります(Firestoreのルール更新前の会計など)。現金の計算には入っていません。</div>` : ''}
     <div class="row sep"><b>総売上</b><b class="big">${yen(r.sales)}</b></div>
-    <div class="row dash"><span class="lab">粗利総額(税抜売上 ${yen(r.subtotal)} − 原価 ${yen(r.cost)})</span><b style="font-size:20px">${yen(r.profit)}</b></div>
+    <div class="row dash"><span class="lab">粗利総額(${TXS}売上 ${yen(r.subtotal)} − 原価 ${yen(r.cost)})</span><b style="font-size:20px">${yen(r.profit)}</b></div>
     ${r.noCost.length ? `<div class="sub">原価が未登録の商品(原価0円で計算):${esc(r.noCost.slice(0, 8).join('、'))}${r.noCost.length > 8 ? ' ほか' : ''}。メニュー管理で登録できます。</div>` : ''}
     <div class="row dash"><span class="lab">会計数 / 平均提供時間</span><b style="font-size:16px">${r.pays.length}件 / ${r.avgServe == null ? '-' : r.avgServe.toFixed(1) + '分'}</b></div>`;
 }
@@ -340,7 +341,7 @@ function sStaff(){
 }
 function sLabor(r){
   return `<div class="row dash"><span class="lab">人件費(平均時給 ${n2(r.wage)}円 × ${r2(r.hours)}h)</span><b>${yen(r.labor)}</b></div>
-    <div class="row dash"><span class="lab">人件費率(税抜売上比)</span><b>${r.laborRate.toFixed(1)}%</b></div>`;
+    <div class="row dash"><span class="lab">人件費率(${TXS}売上比)</span><b>${r.laborRate.toFixed(1)}%</b></div>`;
 }
 /* 報告文は、締めを保存してからコピーできる(保存後に内容を変えたら、もう一度保存するまで隠す) */
 const canCopy = () => !!(C.saved && C.saved.savedAt) && !C.dirty;
