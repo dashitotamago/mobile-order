@@ -132,6 +132,12 @@ main{max-width:920px;margin:0 auto;padding:6px 12px}
 <p class="note soft" id="demoNote" hidden>デモ表示中です。保存してもお店のメニューは変わりません。</p>
 <p class="note soft" id="importNote" hidden>Firebaseにはまだメニューがありません。<button class="lnk" id="importBtn">スプレッドシートのメニューを取り込む</button>(取り込んだあと「保存する」を押すと反映されます)</p>
 
+<section class="fee" id="taxConv" hidden style="border:2px solid var(--accent,#f6b400)">
+  <h2>価格を税込に切り替えます</h2>
+  <p class="fhint">これからは、メニュー・席料・コース・飲み放題の価格をすべて<b>税込</b>で登録します(お会計で消費税を別に足しません)。<br>今登録されている価格は税抜のままです。「税込に変換する」を押すと、10%を足した金額(1円未満切り捨て。今までお客様の画面に出ていた税込価格と同じ)に一度だけ直します。</p>
+  <p class="fhint">⚠ 利用中の卓(会計前のお客様)がいないときに行ってください。変換前に入った注文は税抜の金額のままです。</p>
+  <div class="acts"><button class="primary" id="taxGo">税込に変換する</button><button class="sub" id="taxSkip">すでに税込で入れてあるので変換しない</button><span class="ok" id="taxMsg" hidden></span></div>
+</section>
 <section class="fee" id="fee" hidden>
   <h2>コース・飲み放題</h2>
   <p class="fhint">ここで決めた金額が、会計画面の「注文・席料の入力」でコース・飲み放題を選んだときに人数分自動で入ります。飲み放題で頼めるドリンクは、下のメニューの各商品で「飲み放題」にチェックしてください(非表示の商品でも飲み放題では頼めます)。</p>
@@ -279,7 +285,7 @@ function itemHtml(it, ci, ii, n){
     <div class="main">
       <input class="nm" data-f="name" value="${esc(it.name)}" placeholder="商品名" aria-label="商品名">
       <div class="row2">
-        <label class="yen">${TAX_PM ? '税抜' : ''}<input data-f="price" inputmode="numeric" value="${esc(it.price)}" aria-label="価格(税抜)">円</label>
+        <label class="yen">${TAX_PM ? '税抜' : '税込'}<input data-f="price" inputmode="numeric" value="${esc(it.price)}" aria-label="価格${TAX_PM ? '(税抜)' : '(税込)'}">円</label>
         ${TAX_PM ? `<label class="yen">税込<input data-inc inputmode="numeric" value="${it.price === '' ? '' : incl(it.price)}" aria-label="価格(税込)">円</label>` : ''}
         <label class="ck"><input type="checkbox" data-f="rec"${it.rec ? ' checked' : ''}>おすすめ</label>
         <label class="ck"><input type="checkbox" data-f="sold"${it.sold ? ' checked' : ''}>売り切れ</label>
@@ -325,7 +331,30 @@ function refreshThumb(it){
 /* ===== コース・飲み放題(config/settings に保存) ===== */
 const FEE = { c:[], n:[] };
 const fid = () => Math.random().toString(36).slice(2, 8);
+/* 税込登録への切り替え(TAX_RATE:0)。今の価格(税抜)を一度だけ税込に直す */
+const toIncl10 = n => { const v = Number(n) || 0; return v + Math.floor(v * 0.1); };
+function checkTaxConv(st){ $('#taxConv').hidden = !(MODE === 'fb' && !TAX_PM && st.priceMode !== 'incl'); }
+$('#taxGo').addEventListener('click', async () => {
+  if (S.dirty) return snack('先に今の変更を保存してください。');
+  $('#taxGo').disabled = $('#taxSkip').disabled = true;
+  try {
+    const fb = await FBP, st = await fb.getSettings(), list = await fb.getMenu();
+    if (st.priceMode === 'incl') { location.reload(); return; }   /* ほかの端末ですでに変換済み */
+    await fb.saveMenu(list.map(m => ({ ...m, price:toIncl10(m.price) })));
+    const up = { priceMode:'incl' };
+    if (st.seatFee != null && st.seatFee !== '') up.seatFee = toIncl10(st.seatFee);
+    if (Array.isArray(st.courses)) up.courses = st.courses.map(c => ({ ...c, price:toIncl10(c.price) }));
+    if (Array.isArray(st.nomiPlans)) up.nomiPlans = st.nomiPlans.map(c => ({ ...c, price:toIncl10(c.price) }));
+    await fb.saveSettings(up);
+    $('#taxMsg').hidden = false; $('#taxMsg').textContent = '税込に変換しました。読み込み直します…';
+    setTimeout(() => location.reload(), 1200);
+  } catch (e) { snack('変換できませんでした。通信状況を確認して、もう一度押してください。'); $('#taxGo').disabled = $('#taxSkip').disabled = false; }
+});
+$('#taxSkip').addEventListener('click', async () => {
+  try { await (await FBP).saveSettings({ priceMode:'incl' }); $('#taxConv').hidden = true; snack('今の価格を税込として使います。'); } catch (e) { snack('保存できませんでした。'); }
+});
 function loadFee(st){
+  checkTaxConv(st);
   FEE.c = (Array.isArray(st.courses) ? st.courses : []).map(x => ({ id:String(x.id || fid()), name:x.name || '', price:x.price ?? '', nomi:!!x.nomi, min:x.min ?? 90 }));
   FEE.n = (Array.isArray(st.nomiPlans) ? st.nomiPlans : []).map(x => ({ id:String(x.id || fid()), name:x.name || '', price:x.price ?? '', min:x.min ?? 90 }));
   $('#fee').hidden = false; renderFee();
@@ -333,7 +362,7 @@ function loadFee(st){
 function renderFee(){
   const row = (k, x, i) => `<div class="frow" data-fk="${k}" data-fi="${i}">
     <label class="f grow">名前<input data-ff="name" value="${esc(x.name)}" maxlength="30" placeholder="${k === 'c' ? '例:おまかせコース' : '例:飲み放題'}"></label>
-    <label class="f">1人あたり(税抜)<input data-ff="price" inputmode="numeric" value="${esc(x.price)}" style="width:110px" placeholder="例:${k === 'c' ? '4000' : '1500'}"></label>
+    <label class="f">1人あたり${TAX_PM ? '(税抜)' : '(税込)'}<input data-ff="price" inputmode="numeric" value="${esc(x.price)}" style="width:110px" placeholder="例:${k === 'c' ? '4000' : '1500'}"></label>
     ${k === 'c' ? `<label class="ck" style="align-self:center"><input type="checkbox" data-ff="nomi"${x.nomi ? ' checked' : ''}>飲み放題付き</label>` : ''}
     ${k === 'n' || x.nomi ? `<label class="f">飲み放題の時間(分)<input data-ff="min" inputmode="numeric" value="${esc(x.min)}" style="width:80px"></label>` : ''}
     <button class="sub danger" data-fdel>削除</button></div>`;
