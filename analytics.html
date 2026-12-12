@@ -250,7 +250,7 @@ td.rk{color:var(--mute);width:2.5em}
 
   <section class="card">
     <h2>商品ランキング</h2>
-    <p class="note">構成比は期間内の合計に対する割合。ABCは売上の多い順に累計して、70%までをA、90%までをB、残りをCとしています。売上はすべて税抜です。</p>
+    <p class="note">構成比は期間内の合計に対する割合。ABCは売上の多い順に累計して、70%までをA、90%までをB、残りをCとしています。売上はすべて<span class="txl">税抜</span>です。</p>
     <div class="body tblwrap" id="rank"></div>
   </section>
 
@@ -311,6 +311,7 @@ const yen = n => n0(n) + '円';
 const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '-';
 const TAX_PM = Math.round((Number(CFG.TAX_RATE) || 0) * 1000);
 const TAX_RND = { floor:Math.floor, ceil:Math.ceil, round:Math.round }[CFG.TAX_ROUND] || Math.floor;
+const TXL = TAX_PM ? '(税抜)' : '(税込)';   /* 金額の表記 */
 const DAY = 864e5;
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -446,6 +447,7 @@ async function fetchAfter(range){
   return fetchLines([range[1], Math.ceil(now / 60000) * 60000]);
 }
 
+document.querySelectorAll('.txl').forEach(e => { e.textContent = TAX_PM ? '税抜' : '税込'; });
 /* ===== 読み込み ===== */
 async function fetchLines(range, force){
   const key = range.join('-');
@@ -610,7 +612,7 @@ function renderCust(){
   const bar = (key, tot) => `<div class="split" role="img" aria-label="${esc(CC.map(([k, l]) => l + ' ' + pct(key(k), tot)).join('、'))}">${CC.filter(([k]) => key(k) > 0).map(([k, l, c]) => `<div style="flex:${key(k)} 1 0;background:${c}" data-tip="${esc(l)}|${n0(key(k))}(${pct(key(k), tot)})" tabindex="0"><span>${pct(key(k), tot)}</span></div>`).join('')}</div>`;
   const lab = k => k === 'rep' ? `リピーター(2〜${R - 1}回目)` : k === 'reg' ? `常連(${R}回目以上)` : '新規(初来店)';
   el.innerHTML = (vis ? `<div class="ccols"><div><h3>人数 ${n0(ppl)}人</h3>${ppl ? bar(k => g[k].p.size, ppl) : ''}</div><div><h3>来店組数 ${n0(vis)}組</h3>${bar(k => g[k].v, vis)}</div></div>` : '')
-    + `<table class="ctab"><thead><tr><th>区分</th><th>人数</th><th>比率</th><th>来店組数</th><th>比率</th><th>売上(税抜)</th><th>組単価</th></tr></thead><tbody>`
+    + `<table class="ctab"><thead><tr><th>区分</th><th>人数</th><th>比率</th><th>来店組数</th><th>比率</th><th>売上${TXL}</th><th>組単価</th></tr></thead><tbody>`
     + CC.map(([k, l, c]) => `<tr><td><i style="background:${c}"></i>${lab(k)}</td><td class="num">${n0(g[k].p.size)}人</td><td class="num">${pct(g[k].p.size, ppl)}</td><td class="num">${n0(g[k].v)}組</td><td class="num">${pct(g[k].v, vis)}</td><td class="num">${yen(g[k].s)}</td><td class="num">${g[k].v ? yen(Math.round(g[k].s / g[k].v)) : '-'}</td></tr>`).join('')
     + (g.none.v ? `<tr class="sub"><td>LINE未登録の来店(上の比率には含めていません)</td><td>-</td><td>-</td><td class="num">${n0(g.none.v)}組</td><td>-</td><td class="num">${yen(g.none.s)}</td><td class="num">${yen(Math.round(g.none.s / g.none.v))}</td></tr>` : '')
     + '</tbody></table>';
@@ -628,10 +630,10 @@ function render(){
   /* 合計 */
   const unit = A.pays ? Math.round(A.paidSales / A.pays) : 0;
   $('#kpis').innerHTML = `
-    <div class="kpi"><p>売上(税抜)</p><b>${yen(A.tot.sales + A.seatSales)}</b>${A.seatSales ? `<small>うち席料 ${yen(A.seatSales)}</small>` : ''}${S.part === 'all' && S.parts.length > 1 ? `<small class="split">${S.parts.map((p, i) => `<span>${esc(p.name)} ${yen(A.partSales[i])}</span>`).join('')}</small>` : ''}${TAX_PM ? `<small>税込の目安 ${yen(A.tot.sales + A.seatSales + TAX_RND((A.tot.sales + A.seatSales) * TAX_PM / 1000))}</small>` : ''}</div>
+    <div class="kpi"><p>売上${TXL}</p><b>${yen(A.tot.sales + A.seatSales)}</b>${A.seatSales ? `<small>うち席料 ${yen(A.seatSales)}</small>` : ''}${S.part === 'all' && S.parts.length > 1 ? `<small class="split">${S.parts.map((p, i) => `<span>${esc(p.name)} ${yen(A.partSales[i])}</span>`).join('')}</small>` : ''}${TAX_PM ? `<small>税込の目安 ${yen(A.tot.sales + A.seatSales + TAX_RND((A.tot.sales + A.seatSales) * TAX_PM / 1000))}</small>` : ''}</div>
     <div class="kpi"><p>出数</p><b>${n0(A.tot.qty)}</b><small>${A.items.length}品目</small></div>
     <div class="kpi"><p>会計組数</p><b>${n0(A.pays)}</b><small>会計済の組</small></div>
-    <div class="kpi"><p>組単価(税抜)</p><b>${A.pays ? yen(unit) : '-'}</b><small>会計済の組の平均</small></div>`;
+    <div class="kpi"><p>組単価${TXL}</p><b>${A.pays ? yen(unit) : '-'}</b><small>会計済の組の平均</small></div>`;
 
   renderCust(); renderVA();
 
@@ -785,7 +787,7 @@ $('#csv').addEventListener('click', () => {
   if (!A) return;
   const its = [...A.items].sort((a, b) => b[S.metric] - a[S.metric]);
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  const rows = [['順位', '商品', '区分', 'カテゴリ', '単価(税抜)', '出数', '出数構成比(%)', '売上(税抜)', '売上構成比(%)', 'ABC']]
+  const rows = [['順位', '商品', '区分', 'カテゴリ', '単価' + TXL, '出数', '出数構成比(%)', '売上' + TXL, '売上構成比(%)', 'ABC']]
     .concat(its.map((it, i) => [i + 1, it.name, it.group, it.cat, it.price, it.qty,
       A.tot.qty ? (it.qty / A.tot.qty * 100).toFixed(1) : 0, it.sales, A.tot.sales ? (it.sales / A.tot.sales * 100).toFixed(1) : 0, it.abc]));
   const blob = new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type:'text/csv' });
