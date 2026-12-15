@@ -10,6 +10,7 @@
 <script>
 (() => {
   const head = document.head, add = (rel, href) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (rel === 'preconnect') l.crossOrigin = ''; head.appendChild(l); };
+  ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com', 'https://script.google.com'].forEach(h => add('preconnect', h));   /* 通信の準備を先に済ませる */
   add('modulepreload', 'fb.js?v=1206c');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();
@@ -101,12 +102,13 @@ textarea.in{text-align:left;font-size:14px}
 <script>
 /* =====================================================================
    レジ締め(売上報告)。ランチ・ディナーなど営業ごとに1日2回締められる。
-   ・売上:会計画面で「会計済」にしたお会計を、前回の締めから今までの分だけ自動集計(現金/クレジット)
+   ・売上:会計画面で「会計済」にしたお会計を、前回の締めから今までの分だけ自動集計(現金/クレジット/PayPay)
    ・レジ残り金・棒銀は前回の締め(同じ日のランチ締め、なければ前の日の最後の締め)から引き継ぐ
    ・人件費:シフトアプリの確定シフトから、その営業の時間帯に入っている人と時間を自動入力(直せる)
    ===================================================================== */
 const CFG = Object.assign({ FIREBASE:null, SHOP_NAME:'お店の名前', TAX_RATE:0.10, TAX_ROUND:'floor', DAY_START_HOUR:4 }, window.MO_CONFIG || {});
 const FBP = import('./fb.js?v=1206c');
+const store = { get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const yen = n => '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP');
@@ -155,12 +157,26 @@ function partNow(){
   return hit;
 }
 
-/* ===== 読み込み ===== */
+/* ===== 読み込み =====
+   速く開くために、必要なデータを同時に取りに行く。シフトアプリ(GAS・時間がかかる)は待たずに画面を出し、届いたら人件費の欄だけ埋める */
+const shiftCache = new Map();   /* 日付 → シフトの読み込み(同じ日を何度も取りに行かない) */
+function shiftFor(day){
+  if (!(window.ShiftCore && CFG.SHIFT_API_URL)) return Promise.resolve(null);
+  if (!shiftCache.has(day)) shiftCache.set(day, ShiftCore.load(day).then(st => ({ dir:(st.staffDirectory || []).slice(), assigned:(st.assigned || []).slice() })).catch(() => { shiftCache.delete(day); return null; }));
+  return shiftCache.get(day);
+}
+let loadSeq = 0;
 async function loadAll(){
+  const seq = ++loadSeq;
   C.loaded = false; render();
   const fb = C.fb, day = C.day, id = closeId(day, C.part);
-  /* 直近10日の締め(前回のレジ残り金・棒銀の引き継ぎ) */
-  const closes = await fb.getCloses(shiftDay(day, -10), shiftDay(day, 1));
+  const shiftP = shiftFor(day);   /* 先に頼んでおく */
+  const ds = dayStart(day), de = ds + 864e5, d60 = shiftDay(day, -60);
+  /* 締め(60日分:前回の引き継ぎと累計銀行入金)・累計のリセット・この日の会計データを同時に読む */
+  const [closes60, resets, lines, pays] = await Promise.all([
+    fb.getCloses(d60, shiftDay(day, 1)), fb.getCumResets(), fb.getLines(ds - 12 * 3600e3, de), fb.getPayments(ds - 3600e3, de + 3600e3)]);
+  if (seq !== loadSeq) return;   /* 途中で日付や営業を切り替えた */
+  const closes = closes60.filter(x => x.day >= shiftDay(day, -10));
   const me = closes.find(x => x.id === id) || null;
   C.saved = me; C.f = me ? JSON.parse(JSON.stringify(me.form || {})) : {};
   const key = x => x.day + '_' + String(x.part).padStart(2, '0'), myKey = day + '_' + String(C.part).padStart(2, '0');
@@ -168,41 +184,48 @@ async function loadAll(){
   C.prev = before[0] || null;
   C.sameDayPrev = C.prev && C.prev.day === day ? C.prev : null;
   /* この締めの期間:同じ日の前の締め(ランチ締め)の後から、保存した時刻(未保存なら今)まで */
-  const ds = dayStart(day), de = ds + 864e5;
   C.from = C.sameDayPrev ? (C.sameDayPrev.savedAt || ds) : ds;
   C.to = me && me.savedAt ? me.savedAt : Math.min(Date.now(), de);
+  C.allLines = lines; C.allPays = new Map(pays.map(p => [p.payId, p]));
   /* 前の日の締めの後に入った現金(翌日のレジ残り金に加算) */
   C.postCash = 0;
-  /* 会計データ(注文明細と支払方法) */
-  const [lines, pays] = await Promise.all([fb.getLines(ds - 864e5, de), fb.getPayments(ds - 3600e3, de + 3600e3)]);
-  C.allLines = lines; C.allPays = new Map(pays.map(p => [p.payId, p]));
-  if (C.prev && !C.sameDayPrev && C.prev.savedAt) {
-    const pds = dayStart(C.prev.day), pde = pds + 864e5;
-    const pl = C.prev.day === shiftDay(day, -1) ? lines : await fb.getLines(pds - 864e5, pde);
-    const pp = C.prev.day === shiftDay(day, -1) ? C.allPays : new Map((await fb.getPayments(pds - 3600e3, pde + 3600e3)).map(p => [p.payId, p]));
-    C.postCash = groupPays(pl, pp, C.prev.savedAt, pde).filter(p => p.method === 'cash').reduce((a, p) => a + p.amount, 0);
-  }
   /* 累計銀行入金:最後のリセットの後に保存した締めの銀行入金の合計 */
-  C.resets = await fb.getCumResets();
+  C.resets = resets;
   const lastReset = C.resets.filter(r => !(me && r.closeId === id)).slice(-1)[0] || null;
   C.myReset = me ? C.resets.find(r => r.closeId === id) || null : null;
-  const since = lastReset ? (lastReset.day || shiftDay(day, -60)) : shiftDay(day, -60);
-  const cumCloses = (await fb.getCloses(since, shiftDay(day, 1))).filter(x => x.id !== id && key(x) < myKey && (!lastReset || (x.savedAt || 0) > (lastReset.at || 0)));
+  const since = lastReset ? (lastReset.day || d60) : d60;
+  const [pl, pp, older] = await Promise.all([
+    C.prev && !C.sameDayPrev && C.prev.savedAt && C.prev.day !== shiftDay(day, -1) ? fb.getLines(dayStart(C.prev.day) - 864e5, dayStart(C.prev.day) + 864e5) : null,
+    C.prev && !C.sameDayPrev && C.prev.savedAt && C.prev.day !== shiftDay(day, -1) ? fb.getPayments(dayStart(C.prev.day) - 3600e3, dayStart(C.prev.day) + 864e5 + 3600e3) : null,
+    since < d60 ? fb.getCloses(since, d60) : []]);   /* 60日より前にさかのぼるときだけ追加で読む */
+  if (seq !== loadSeq) return;
+  if (C.prev && !C.sameDayPrev && C.prev.savedAt) {
+    const pde = dayStart(C.prev.day) + 864e5;
+    C.postCash = groupPays(pl || lines, pp ? new Map(pp.map(p => [p.payId, p])) : C.allPays, C.prev.savedAt, pde).filter(p => p.method === 'cash').reduce((a, p) => a + p.amount, 0);
+  }
+  const cumCloses = [...older, ...closes60].filter(x => x.day >= since && x.id !== id && key(x) < myKey && (!lastReset || (x.savedAt || 0) > (lastReset.at || 0)));
   C.cum = { before:cumCloses.reduce((a, x) => a + (x.bank || 0), 0), det:{} };
   cumCloses.forEach(x => DENOMS.forEach(d => { const v = (x.bankD || {})[d]; if (v) C.cum.det[d] = (C.cum.det[d] || 0) + v; }));
   if (C.myReset) C.f.deposited = true;
-  /* シフト(出勤者・労働時間・平均時給) */
-  C.shiftOk = false;
-  try {
-    if (window.ShiftCore && CFG.SHIFT_API_URL) {
-      await ShiftCore.load(day);
-      C.shiftOk = true; C.staffDir = ShiftCore.state.staffDirectory || [];
-      if (!Array.isArray(C.f.staffHours)) { const w = partWindow(C.part); C.f.staffHours = ShiftCore.periodHoursBreakdown(w.from, w.to).map(x => ({ name:x.name, hours:x.hours })); }
-    }
-  } catch (e) { C.shiftOk = false; }
-  if (!Array.isArray(C.f.staffHours)) C.f.staffHours = [];
+  /* シフト(出勤者・労働時間)は届いたら入れる。保存済みの締めは保存した内容を使う */
+  const autoHours = !Array.isArray(C.f.staffHours);
+  if (autoHours) C.f.staffHours = [];
   if (C.f.wage == null || C.f.wage === '') C.f.wage = C.wage || '';   /* 平均時給は、前回保存した値を使う */
+  C.shiftOk = false; C.shiftLoading = !!(window.ShiftCore && CFG.SHIFT_API_URL);
   C.dirty = false; C.loaded = true; render();
+  const sh = await shiftP;
+  if (seq !== loadSeq) return;
+  C.shiftLoading = false; C.shiftOk = !!sh;
+  if (sh) {
+    C.staffDir = sh.dir;
+    if (autoHours && !C.f.staffHours.some(x => x.name || x.hours)) {
+      ShiftCore.state.assigned = sh.assigned;
+      const w = partWindow(C.part); C.f.staffHours = ShiftCore.periodHoursBreakdown(w.from, w.to).map(x => ({ name:x.name, hours:x.hours }));
+    }
+  }
+  /* 入力中の欄を消さないよう、人件費の欄だけ書き換える */
+  const set = (k, h) => { const e = $(k); if (e) e.innerHTML = h; };
+  set('s-shiftmsg', shiftMsg()); set('s-staff', sStaff()); refresh();
 }
 /* 期間内に会計済になったお会計を、会計ごとにまとめる */
 function groupPays(lines, pays, from, to){
@@ -219,9 +242,9 @@ function calc(){
   const f = C.f, live = !C.saved || !C.saved.savedAt;
   const to = live ? Math.min(Date.now(), dayStart(C.day) + 864e5) : C.to;
   const pays = groupPays(C.allLines || [], C.allPays || new Map(), C.from, to);
-  const by = { cash:0, card:0, unknown:0 };
-  pays.forEach(p => { by[p.method === 'cash' ? 'cash' : p.method === 'card' ? 'card' : 'unknown'] += p.amount; });
-  const sales = by.cash + by.card + by.unknown, subtotal = pays.reduce((a, p) => a + p.subtotal, 0);
+  const by = { cash:0, card:0, paypay:0, unknown:0 };
+  pays.forEach(p => { by[['cash', 'card', 'paypay'].includes(p.method) ? p.method : 'unknown'] += p.amount; });
+  const sales = by.cash + by.card + by.paypay + by.unknown, subtotal = pays.reduce((a, p) => a + p.subtotal, 0);
   const costOf = new Map(C.menu.map(m => [String(m.id), Number(m.cost) || 0]));
   const items = pays.flatMap(p => p.lines).filter(l => !l.seat && !l.fee);   /* 席料・コース・飲み放題の料金は原価・出数に入れない */
   const cost = items.reduce((a, l) => a + (costOf.get(String(l.id)) || 0) * l.qty, 0);
@@ -266,7 +289,7 @@ function missing(r){
 function reportText(r){
   const di = dinfo(C.day), f = C.f, L = [];
   L.push(`${di.m}/${di.d}(${di.w}) ${partName(C.part)} 売上報告`, `担当:${f.staff || ''}`, '');
-  L.push(`総売上 ${yen(r.sales)}`, `現金 ${yen(r.by.cash)}`, `クレジット ${yen(r.by.card)}`);
+  L.push(`総売上 ${yen(r.sales)}`, `現金 ${yen(r.by.cash)}`, `クレジット ${yen(r.by.card)}`, `PayPay ${yen(r.by.paypay)}`);
   if (r.by.unknown) L.push(`支払方法なし ${yen(r.by.unknown)}`);
   L.push(`粗利総額 ${yen(r.profit)}`, `会計数 ${r.pays.length}件`, '');
   L.push(`${C.sameDayPrev ? '前回' : '昨日'}レジ残り金 ${yen(r.prevRest)}`, '');
@@ -294,6 +317,7 @@ function sSales(r){
   return `<div class="sub" style="margin-bottom:4px">対象:${C.sameDayPrev ? `${esc(partName(C.sameDayPrev.part))}締めの後から` : '営業日の始まりから'}${C.saved && C.saved.savedAt ? '保存した時刻まで' : '今まで'}(${span})の会計</div>
     <div class="row"><span class="lab">現金売上</span><b style="font-size:20px">${yen(r.by.cash)}</b></div>
     <div class="row dash"><span class="lab">クレカ売上</span><b style="font-size:18px">${yen(r.by.card)}</b></div>
+    <div class="row dash"><span class="lab">PayPay売上</span><b style="font-size:18px">${yen(r.by.paypay)}</b></div>
     ${r.by.unknown ? `<div class="row dash"><span class="lab">支払方法の記録なし</span><b style="font-size:18px">${yen(r.by.unknown)}</b></div><div class="warn">支払方法が記録されていない会計があります(Firestoreのルール更新前の会計など)。現金の計算には入っていません。</div>` : ''}
     <div class="row sep"><b>総売上</b><b class="big">${yen(r.sales)}</b></div>
     <div class="row dash"><span class="lab">粗利総額(${TXS}売上 ${yen(r.subtotal)} − 原価 ${yen(r.cost)})</span><b style="font-size:20px">${yen(r.profit)}</b></div>
@@ -377,7 +401,7 @@ function render(){
     <div class="card" id="s-cum">${sCum(r)}</div>
     <div class="card"><h2>商品点数 <span>会計から自動集計</span></h2><div id="s-prod">${sProd(r)}</div></div>
     <div class="card"><h2>人件費 <span>シフトアプリ(harubarushifty)の確定シフトから</span></h2>
-      ${C.shiftOk ? '' : '<div class="warn">シフトアプリのデータを読み込めませんでした。出勤者と時間を手入力してください。</div>'}
+      <div id="s-shiftmsg">${shiftMsg()}</div>
       <div class="row"><span class="lab">人件費計算用 平均時給<br><span class="sub">保存すると次回の締めでも使います</span></span><span style="width:40%"><input class="in" type="number" inputmode="numeric" value="${esc(f.wage)}" data-set="wage"></span></div>
       <div class="sub" style="margin-bottom:4px">出勤者と労働時間(${esc(partName(C.part))}の時間帯に入っている確定シフトから自動入力。実際に合わせて直してください)</div>
       <div id="s-staff">${sStaff()}</div><div id="s-labor" style="margin-top:8px">${sLabor(r)}</div></div>
@@ -398,6 +422,10 @@ function refresh(){
   const sb = $('s-save'); if (sb) { sb.disabled = missing(r).length > 0 || C.saving; sb.textContent = C.saving ? '保存中…' : C.saved ? '✓ 保存済み(もう一度保存する)' : `${partName(C.part)}締めを保存`; }
 }
 
+function shiftMsg(){
+  return C.shiftLoading ? '<div class="sub" style="margin-bottom:8px">シフトアプリから出勤者を読み込んでいます…(先に他の項目を入力できます)</div>'
+    : C.shiftOk ? '' : '<div class="warn">シフトアプリのデータを読み込めませんでした。出勤者と時間を手入力してください。</div>';
+}
 /* ===== 操作 ===== */
 $('app').addEventListener('input', e => {
   const t = e.target;
@@ -435,7 +463,7 @@ async function save(){
     if (C.day !== bizToday() && form.soldout == null) form.soldout = '';
     if (C.day === bizToday()) form.soldout = soldText();
     await fb.saveClose(id, { day:C.day, part:C.part, partName:partName(C.part), staff:C.f.staff || '', form,
-      sales:r.sales, cash:r.by.cash, card:r.by.card, unknown:r.by.unknown, subtotal:r.subtotal, cost:r.cost, profit:r.profit, count:r.pays.length, avgServe:r.avgServe, over:r.over,
+      sales:r.sales, cash:r.by.cash, card:r.by.card, paypay:r.by.paypay, unknown:r.by.unknown, subtotal:r.subtotal, cost:r.cost, profit:r.profit, count:r.pays.length, avgServe:r.avgServe, over:r.over,
       from:C.from, to:r.to, prevRest:r.prevRest, bank:r.bank, bankD:r.bankD, rest:r.rest, restD:r.restD, diff:r.diff, bar:r.bar, barUsed:r.barUsed,
       cumBefore:r.cumBefore, cumIncl:r.cumIncl, products:r.rows, hours:r.hours, wage:r.wage, labor:r.labor, staffHours:r.staff });
     /* 累計銀行入金のリセット(取り消しは記録を消す) */
@@ -485,7 +513,7 @@ setInterval(async () => {
   if (!C.loaded || C.saving || (C.saved && C.saved.savedAt) || C.day !== bizToday() || document.activeElement && document.activeElement.matches('input,textarea,select')) return;
   try {
     const ds = dayStart(C.day), de = ds + 864e5;
-    const [lines, pays] = await Promise.all([C.fb.getLines(ds - 864e5, de), C.fb.getPayments(ds - 3600e3, de + 3600e3)]);
+    const [lines, pays] = await Promise.all([C.fb.getLines(ds - 12 * 3600e3, de), C.fb.getPayments(ds - 3600e3, de + 3600e3)]);
     C.allLines = lines; C.allPays = new Map(pays.map(p => [p.payId, p])); refresh();
   } catch (e) {}
 }, 30000);
@@ -506,9 +534,18 @@ FBP.then(fb => {
     if (!u || started) return;
     started = true;
     fb.watchMenu(list => { C.menu = list; if (C.loaded) refresh(); });
-    fb.getSettings().then(st => { if (Array.isArray(st.dayparts) && st.dayparts.length) C.parts = st.dayparts; if (Number(st.closeWage) > 0) C.wage = Number(st.closeWage);
-      if (st.serveTarget) { ST.food = Number(st.serveTarget.food) || ST.food; ST.drink = Number(st.serveTarget.drink) || ST.drink; } }).catch(() => {})
-      .finally(() => { C.part = partNow(); loadAll().catch(loadErr); });
+    shiftFor(C.day);   /* シフトは時間がかかるので、ログインしたらすぐ取りに行く */
+    /* 設定と締めのデータを同時に読む(設定を待ってから読み始めると遅くなる) */
+    const cached = store.get('mo_close_parts', null); if (Array.isArray(cached) && cached.length) C.parts = cached;
+    C.part = partNow(); const firstPart = C.part;
+    loadAll().catch(loadErr);
+    fb.getSettings().then(st => {
+      if (Array.isArray(st.dayparts) && st.dayparts.length) { C.parts = st.dayparts; store.set('mo_close_parts', st.dayparts); }
+      if (Number(st.closeWage) > 0) { C.wage = Number(st.closeWage); if (C.loaded && C.f && (C.f.wage == null || C.f.wage === '')) { C.f.wage = C.wage; refresh(); } }
+      if (st.serveTarget) { ST.food = Number(st.serveTarget.food) || ST.food; ST.drink = Number(st.serveTarget.drink) || ST.drink; }
+      if (C.part === firstPart && partNow() !== firstPart) { C.part = partNow(); loadAll().catch(loadErr); }   /* 営業の時間設定で、今の営業が変わったときだけ読み直す */
+      else if (C.loaded) render();
+    }).catch(() => {});
   });
 }).catch(loadErr);
 </script>
