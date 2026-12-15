@@ -160,6 +160,7 @@ main{max-width:920px;margin:0 auto;padding:6px 12px}
   <input type="password" id="pw2" autocomplete="new-password" aria-label="新しいパスワード(確認)" placeholder="もう一度入力" hidden>
   <p class="err" id="gateErr" hidden></p>
   <div class="row"><button class="primary" id="gateGo">ログイン</button><button class="sub" id="gateCancel" hidden>やめる</button></div>
+  <button class="sub" id="gateForgot" hidden style="justify-self:start">パスワードを忘れたとき</button>
 </div>
 
 <div class="snack" id="snack" role="status"><span id="snackText"></span><button id="snackBtn" hidden>元に戻す</button></div>
@@ -630,6 +631,14 @@ async function gateGo(){
 $('#gateGo').addEventListener('click', gateGo);
 $('#gate').addEventListener('keydown', e => { if (e.key === 'Enter') gateGo(); });
 $('#gateCancel').addEventListener('click', () => { $('#gate').hidden = true; });
+/* パスワードを忘れたとき:入力したメールアドレスに再設定のメールを送る(Firebase版) */
+if (MODE === 'fb') $('#gateForgot').hidden = false;
+$('#gateForgot').addEventListener('click', async () => {
+  const email = $('#em1').value.trim(), er = $('#gateErr');
+  if (!email) { er.hidden = false; er.textContent = '上の欄にスタッフ用メールアドレスを入れてから押してください。'; return; }
+  const r = await (await FBP).resetPass(email);
+  er.hidden = false; er.textContent = r.ok ? `${email} にパスワード再設定のメールを送りました(届かないときは迷惑メールも確認してください)。メールのリンクから新しいパスワードを決めて、ここでログインしてください。` : '送れませんでした。メールアドレスと通信状況を確認してください。';
+});
 $('#passBtn').addEventListener('click', async () => {
   if (MODE !== 'fb') return openGate('change');
   const fb = await FBP, email = fb.staffEmail(); if (!email) return;
