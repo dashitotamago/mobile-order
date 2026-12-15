@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1211a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1215a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -361,16 +361,16 @@ function watchPending(cb, onErr) {
 function watchKitchen(cb, onErr) {
   return live(F.query(LINES, F.where('cooked', '==', false)), s => s.docs.map(toLine).filter(l => !l.call && !l.served && fresh(l, PENDING_HOURS)), cb, onErr);
 }
-/* ホール:調理済でまだ提供していない商品と、スタッフ呼び出し */
+/* ホール:まだ提供していない商品とスタッフ呼び出し(どれを出すかはホール画面で決める:調理済の商品と「ホールへ直接」の商品) */
 function watchHall(cb, onErr) {
-  return live(F.query(LINES, F.where('served', '==', false)), s => s.docs.map(toLine).filter(l => (l.call || l.cooked) && fresh(l, PENDING_HOURS)), cb, onErr);
+  return live(F.query(LINES, F.where('served', '==', false)), s => s.docs.map(toLine).filter(l => !l.seat && !l.fee && fresh(l, PENDING_HOURS)), cb, onErr);
 }
 async function setCooked(lineId, cooked) {
   await timeout(F.updateDoc(F.doc(LINES, lineId), { cooked, cookedAt: cooked ? F.serverTimestamp() : null }));
   return { ok: true };
 }
-async function setServed(lineId, served) {
-  await timeout(F.updateDoc(F.doc(LINES, lineId), { served, servedAt: served ? F.serverTimestamp() : null }));
+async function setServed(lineId, served, cookedToo) {   /* cookedToo:厨房を通さない商品は、提供済と同時に調理済にもする */
+  await timeout(F.updateDoc(F.doc(LINES, lineId), { served, servedAt: served ? F.serverTimestamp() : null, ...(cookedToo ? { cooked: served, cookedAt: served ? F.serverTimestamp() : null } : {}) }));
   return { ok: true };
 }
 
