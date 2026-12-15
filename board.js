@@ -6,7 +6,7 @@ const ROLE = document.body.dataset.role === 'hall' ? 'hall' : 'kitchen';
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', POLL_MS:5000, WARN_MIN:10, LATE_MIN:20 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1206c') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1215a') : null;
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
 const $ = s => document.querySelector(s);
@@ -43,7 +43,8 @@ const api = DEMO ? {
     store.set('mo_demo_orders', all); return { ok:true };
   }
 } : MODE === 'fb' ? {
-  done: async (lineId, v) => ROLE === 'kitchen' ? (await FBP).setCooked(lineId, v) : (await FBP).setServed(lineId, v)
+  done: async (lineId, v) => { const l = (raw || []).find(x => x.lineId === lineId);
+    return ROLE === 'kitchen' ? (await FBP).setCooked(lineId, v) : (await FBP).setServed(lineId, v, !!l && !l.call && hallSet.has(String(l.id)) && (!v || !l.cooked)); }
 } : {   /* GAS版:厨房の「調理済」は今までの「提供済」と同じ扱い(ホール画面はFirebase版のみ) */
   async list(){ return (await fetch(CFG.GAS_URL + '?action=orders&_=' + Date.now())).json(); },
   async done(lineId, v){
@@ -56,14 +57,18 @@ const api = DEMO ? {
 const PREF = 'mo_board_' + ROLE;
 const P = Object.assign({ view:'table', cats:[], items:[], names:{} }, store.get(PREF, {}));
 const savePref = () => store.set(PREF, P);
-let items = [], known = null, sig = null, offset = 0, last = null, catOf = new Map();
+let items = [], known = null, sig = null, offset = 0, last = null, catOf = new Map(), raw = null;
+let hallSet = new Set();   /* 厨房を通さずホールへ直接出す商品(メニュー管理の「ホールへ直接」) */
+/* 厨房:ホールへ直接の商品は出さない/ホール:調理済・呼び出し・ホールへ直接の商品を出す */
+const mine = l => ROLE === 'kitchen' ? !hallSet.has(String(l.id)) : (l.call || l.cooked || hallSet.has(String(l.id)));
 const hide = new Map();    /* 押した直後の行(通信の行き違いで再表示されないように) */
 const fresh = new Set();   /* 届いたばかりの行(点滅させる) */
 const key = l => l.id && l.id !== 'CALL' ? 'i:' + l.id : 'n:' + l.name;   /* 商品の見分け(IDがない古い注文は名前で) */
 
 function apply(all){
+  raw = all;
   const now = Date.now(); hide.forEach((v, k) => { if (v < now) hide.delete(k); });
-  const list = all.filter(i => !hide.has(i.lineId));
+  const list = all.filter(i => !hide.has(i.lineId) && (MODE !== 'fb' || mine(i)));
   if (known) {
     const nw = list.filter(i => !known.has(i.lineId));
     if (nw.length) { nw.forEach(i => { fresh.add(i.lineId); setTimeout(() => fresh.delete(i.lineId), 5000); }); beep(nw.some(i => i.call)); }
@@ -219,7 +224,8 @@ if (MODE === 'fb') {
   /* Firebase版:注文・調理済が入った瞬間に表示される */
   let off = null, offM = null;
   FBP.then(fb => {
-    offM = fb.watchMenu(list => { catOf = new Map(list.map(m => [String(m.id), m.cat || ''])); sig = null; if (known) render(); });
+    offM = fb.watchMenu(list => { catOf = new Map(list.map(m => [String(m.id), m.cat || ''])); hallSet = new Set(list.filter(m => m.toHall).map(m => String(m.id)));
+      sig = null; if (raw) apply(raw); else if (known) render(); });
     fb.watchStaff(u => {
       staff = !!u; $('#login').hidden = staff;
       $('#start').textContent = staff ? '受付を始める' : 'ログインして受付を始める';
