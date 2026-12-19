@@ -147,7 +147,7 @@ function render(){
   $('#board').innerHTML = groups.size ? [...groups.values()].map(ls => {
     const goods = ls.filter(i => !i.call), n = goods.reduce((a, i) => a + i.qty, 0);
     const head = P.view === 'order'
-      ? `<header><small>卓</small><b>${esc(ls[0].table)}</b><span class="tm">${hm(ls[0].at)}${ls[0].call ? ' 呼び出し' : ' の注文'}</span>${n ? `<span>${n}品</span>` : ''}</header>`
+      ? `<header><small>卓</small><b>${esc(ls[0].table)}</b><span class="tm">${hm(ls[0].at)}${ls[0].call ? (ls[0].id === 'BILL' ? ' お会計' : ' 呼び出し') : ' の注文'}</span>${n ? `<span>${n}品</span>` : ''}</header>`
       : `<header><small>卓</small><b>${esc(ls[0].table)}</b>${n ? `<span>${n}品</span>` : ''}</header>`;
     return `<section class="tbl">${head}${ls.map(i => lineHtml(i, false)).join('')}</section>`;
   }).join('') : `<div class="empty"><b>${filtering() ? '選んだ商品の注文はありません' : T.empty}</b>${filtering() ? '「すべて」を押すと、ほかの注文も表示されます。' : T.emptySub}</div>`;
