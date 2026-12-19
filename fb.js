@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1215a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1219c';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -140,7 +140,9 @@ async function getMenu() {
 const DAY0 = Math.min(Math.max(Number(CFG.DAY_START_HOUR ?? 4) || 0, 0), 12);
 const bizDay = () => { const d = new Date(Date.now() - DAY0 * 3600e3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 /* nm = 飲み放題で頼める(飲み放題の対象で売り切れでない。非表示・営業に関係なく頼める) */
-const pmap = (list, mode) => { const p = {}; list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden && inMode(m, mode), nm: !!m.nomi && !m.sold }; }); return p; };
+/* 飲み放題で0円になる商品:メニュー管理で「飲み放題」にチェックした商品だけ */
+const nomiOK = m => !m.sold && !!m.nomi;
+const pmap = (list, mode) => { const p = {}; list.forEach(m => { p[m.id] = { n: m.name, pr: m.price, ok: !m.sold && !m.hidden && inMode(m, mode), nm: nomiOK(m) }; }); return p; };
 const withDay = (m, sold, day) => { const x = { ...m, sold }; if (sold) x.soldDay = day; else delete x.soldDay; return x; };
 /* 1品の売り切れを切り替える(ホール画面から)。同時に他の端末が保存しても消えないよう、最新のメニューを読んでから書く */
 async function setSold(id, sold) {
@@ -200,7 +202,7 @@ async function saveMenu(list) {
 const tableId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 function watchTable(id, cb, onErr) {
   return live(F.doc(TABLES, id), s => { if (!s.exists()) return null; const x = s.data();
-    return { id, name: x.name, session: x.session, open: x.open === true, movedTo: x.movedTo || '', movedSession: x.movedSession || '', nomiUntil: x.nomiUntil ? ms(x.nomiUntil) : 0, nomiSession: x.nomiSession || '', nomiName: x.nomiName || '' }; }, cb, onErr);
+    return { id, name: x.name, session: x.session, open: x.open === true, movedTo: x.movedTo || '', movedSession: x.movedSession || '', nomiUntil: x.nomiUntil ? ms(x.nomiUntil) : 0, nomiSession: x.nomiSession || '', nomiName: x.nomiName || '', courseSession: x.courseSession || '', courseName: x.courseName || '', prevUids: Array.isArray(x.prevUids) ? x.prevUids : [], prevUntil: x.prevUntil ? ms(x.prevUntil) : 0 }; }, cb, onErr);
 }
 function watchTables(cb, onErr) {
   return F.onSnapshot(TABLES, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name), 'ja', { numeric: true }))),
@@ -214,8 +216,24 @@ async function addTable(name, order) {
 async function deleteTable(id) { await timeout(F.deleteDoc(F.doc(TABLES, id))); return { ok: true }; }
 async function renameTable(id, name) { await timeout(F.updateDoc(F.doc(TABLES, id), { name })); return { ok: true }; }
 /* 卓を案内する(利用中にして、新しい来店の区切りを作る)/閉じる(空席に戻して注文を止める) */
+/* 前のお客様の再入店ブロック:会計済・空席に戻したとき、その来店で注文したお客様は一定時間この卓の次の来店に入れない
+   (LINEの履歴からURLを開き直して、次のお客様の席で注文するのを防ぐ。スタッフが許可すれば入れる) */
+const REENTRY_H = Number(CFG.REENTRY_BLOCK_HOURS ?? 12);
+async function sessionUids(tableId, session) {
+  if (!session) return [];
+  const s = await timeout(F.getDocs(F.query(LINES, F.where('tableId', '==', tableId), F.where('session', '==', session))));
+  const me = auth.currentUser && auth.currentUser.uid;
+  return [...new Set(s.docs.map(d => d.data().uid).filter(u => u && u !== me))].slice(0, 40);
+}
+async function blockFields(tableId, oldSession) {
+  const uids = REENTRY_H > 0 ? await sessionUids(tableId, oldSession).catch(() => []) : [];
+  return uids.length ? { prevUids: uids, prevUntil: F.Timestamp.fromMillis(Date.now() + REENTRY_H * 3600e3) } : { prevUids: [], prevUntil: null };
+}
+async function tableSession(id) { const s = await timeout(F.getDoc(F.doc(TABLES, id))); return s.exists() ? s.data().session : ''; }
+/* スタッフが前のお客様の再入店を許可する */
+async function allowReentry(id) { await timeout(F.updateDoc(F.doc(TABLES, id), { prevUids: [], prevUntil: null })); return { ok: true }; }
 async function openTable(id) { await timeout(F.updateDoc(F.doc(TABLES, id), { open: true, session: rid(), openedAt: F.serverTimestamp() })); return { ok: true }; }
-async function closeTable(id) { await timeout(F.updateDoc(F.doc(TABLES, id), { open: false, session: rid() })); return { ok: true }; }
+async function closeTable(id) { const bl = await blockFields(id, await tableSession(id).catch(() => '')); await timeout(F.updateDoc(F.doc(TABLES, id), { open: false, session: rid(), ...bl })); return { ok: true }; }
 /* 席移動:利用中の卓のお客様を空席へ移す。未会計の注文・飲み放題・客数をそのまま引き継ぎ、元の卓は空席にする。
    移動先は元の卓と同じ来店の区切りを使うので、お客様の画面は移動先の卓に自動で切り替わる */
 async function moveTable(fromId, toId) {
@@ -234,7 +252,7 @@ async function moveTable(fromId, toId) {
     await timeout(b.commit(), 20000);
   }
   const carry = {};
-  ['nomiSession', 'nomiName', 'nomiStart', 'nomiUntil', 'guests', 'style', 'guestsSession'].forEach(k => { const v = f[k]; if (v !== undefined) carry[k] = v && typeof v.toMillis === 'function' ? F.Timestamp.fromMillis(v.toMillis()) : v; });
+  ['nomiSession', 'nomiName', 'nomiStart', 'nomiUntil', 'guests', 'style', 'guestsSession', 'courseSession', 'courseName'].forEach(k => { const v = f[k]; if (v !== undefined) carry[k] = v && typeof v.toMillis === 'function' ? F.Timestamp.fromMillis(v.toMillis()) : v; });
   const b = F.writeBatch(db);
   b.update(F.doc(TABLES, toId), { ...carry, open: true, session, movedTo: '', movedSession: '' });
   b.update(F.doc(TABLES, fromId), { open: false, session: rid(), movedTo: toId, movedSession: session });
@@ -282,6 +300,7 @@ async function staffOrder({ tableId, items = [], seat = null, course = null, nom
   const nm = nomi && nomi.qty > 0 ? nomi : course && course.qty > 0 && course.nomi ? course : null;
   const tu = {};
   if (nm) Object.assign(tu, { nomiSession: session, nomiName: String(nm.name).slice(0, 40), nomiStart: F.serverTimestamp(), nomiUntil: F.Timestamp.fromMillis(Date.now() + (Number(nm.min) || 90) * 60000) });
+  if (course && course.qty > 0) Object.assign(tu, { courseSession: session, courseName: String(course.name).slice(0, 40) });   /* コース中:お客様の画面にフードを出さない */
   if (guests > 0) Object.assign(tu, { guests: Math.min(99, guests), style: String(style).slice(0, 40), guestsSession: session });   /* 案内したときの客数・プラン */
   if (Object.keys(tu).length) await timeout(F.updateDoc(ref, tu));
   return { ok: true, table, opened, count: docs.length };
@@ -382,10 +401,13 @@ function watchUnpaid(cb, onErr) {
    (会計済:新しい区切りにして、前のお客様の画面から注文できなくする / 取り消し:元の区切りに戻す) */
 async function setPaid(lineIds, paid, sessions = []) {
   const payId = paid ? rid() : '';
+  /* 会計済:今の来店で注文したお客様を、次の来店に入れないようにする / 取り消し:ブロックを外す */
+  const bl = {};
+  for (const t of sessions) bl[t.id] = paid ? await blockFields(t.id, await tableSession(t.id).catch(() => '')) : { prevUids: [], prevUntil: null };
   for (let i = 0; i < lineIds.length || (i === 0 && sessions.length); i += 400) {
     const b = F.writeBatch(db);
     lineIds.slice(i, i + 400).forEach(id => b.update(F.doc(LINES, id), { paid, paidAt: paid ? F.serverTimestamp() : null, payId }));
-    if (i === 0) sessions.forEach(t => b.update(F.doc(TABLES, t.id), { session: t.session, open: t.open === true }));
+    if (i === 0) sessions.forEach(t => b.update(F.doc(TABLES, t.id), { session: t.session, open: t.open === true, ...bl[t.id] }));
     await timeout(b.commit());
   }
   return { ok: true, payId };
@@ -471,7 +493,7 @@ function watchOnline(cb) {
   addEventListener('online', f); addEventListener('offline', f); f();
 }
 
-export { VER, moveTable, getVisitAns, saveVisitAns, getVisitAnswers, setNomiUntil, getCoupon, useCoupon, recentCoupons, watchColl, putDoc, removeDoc, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
+export { VER, nomiOK, allowReentry, moveTable, getVisitAns, saveVisitAns, getVisitAnswers, setNomiUntil, getCoupon, useCoupon, recentCoupons, watchColl, putDoc, removeDoc, getSurveys, getSurveySent, getCloses, saveClose, getCumResets, addCumReset, deleteCumReset, recordPayment, deletePayment, getPayments, clearOldSold, setMode, inMode, anon, watchStaff, login, logout, resetPass, idToken, staffEmail, watchMenu, getMenu, saveMenu,
   watchTable, watchTables, addTable, deleteTable, renameTable, openTable, closeTable, newSession, watchKitchen, watchHall, setCooked,
   staffOrder, getSettings, saveSettings, setSold,
   signInLine, myUid, isLineUser, getCustomer, createCustomer, updateProfile, recordOrder, watchCustomers, customerLines,
