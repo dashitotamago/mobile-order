@@ -14,7 +14,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1211a');
+  add('modulepreload', 'fb.js?v=1219c');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -49,6 +49,7 @@ button:disabled{cursor:default}
 .pills::-webkit-scrollbar{display:none}
 .nomibar{display:flex;align-items:center;gap:10px;margin:0 14px 10px;padding:9px 14px;border-radius:12px;background:#1f3a2a;color:#d6f5e0;font-size:14px;font-weight:700}
 .nomibar b{font-size:18px;color:#fff}
+.nomibar.course{background:#2c2a3f;color:#dcd8ff}
 .nomibar.soon{background:#4a2f12;color:#ffe2b8}
 .nomibar span{margin-left:auto;font-size:12.5px;font-weight:500;opacity:.85}
 .pr.free{color:#7fd39a}
@@ -255,6 +256,7 @@ button:disabled{cursor:default}
   </div>
   <div class="pills" id="pills"></div>
   <div class="nomibar" id="nomiBar" hidden role="status"></div>
+  <div class="nomibar course" id="courseBar" hidden role="status"></div>
   <div class="notice" id="noTable" hidden>卓番号を読み取れませんでした。卓上のQRコードをもう一度読み取ってください。</div>
   <div class="friend" id="friend" hidden><span>LINEで友だち追加すると、お得なお知らせが届きます</span><button id="friendBtn">友だち追加</button></div>
   <div class="notice soft" id="demoNote" hidden>デモ表示中です(サンプルのメニューを表示しています)</div>
@@ -284,11 +286,18 @@ button:disabled{cursor:default}
   <p>ご来店ありがとうございました。<br>追加でご注文される場合は、卓上のQRコードをもう一度読み取ってください。</p>
   <button class="primary" data-act="rescan">メニューを開き直す</button>
 </div>
+<div class="ended" id="blocked" hidden role="dialog" aria-modal="true" aria-labelledby="blockedTitle" style="z-index:95">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>
+  <h2 id="blockedTitle">前回のご利用分はお会計済みです</h2>
+  <p>この席で新しくご注文される場合は、お手数ですがスタッフにお声がけください。<br>スタッフが確認すると、この画面のまま注文できるようになります。</p>
+</div>
 <div class="ended" id="lineGate" hidden role="dialog" aria-modal="true" aria-labelledby="lineTitle">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4C7 4 3 7.2 3 11.2c0 3.5 3.1 6.4 7.3 7l-.5 2.3 3.2-2.2c4.7-.3 8-3.4 8-7.1C21 7.2 17 4 12 4z"/></svg>
   <h2 id="lineTitle">LINEでログインしています…</h2>
   <p id="lineText">そのままお待ちください。</p>
   <button class="primary" id="lineRetry" hidden>もう一度試す</button>
+  <a class="primary" id="lineApp" hidden style="text-decoration:none;display:inline-block">LINEアプリで開く</a>
+  <button class="link" id="lineWeb" hidden style="margin-top:14px;background:none;border:0;color:inherit;text-decoration:underline;font-size:14px;opacity:.8">LINEアプリがない方はこちら(ブラウザでログイン)</button>
 </div>
 <div class="survey" id="survey" hidden role="dialog" aria-modal="true" aria-labelledby="surveyTitle">
   <form id="surveyForm" novalidate>
@@ -332,7 +341,7 @@ const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名�
 /* 保存先: Firebaseが設定されていればFirebase、なければGAS、どちらもなければデモ */
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1211a') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1219c') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -441,7 +450,7 @@ const CART_KEY = 'mo_cart_' + TABLE;
 const S = { raw:[], base:[], nomi:null, nomiOn:false, menu:[], sig:'', group:'all', cart:{}, draft:null, pendingId:null, sending:false, view:null, tbl:null, session:null, ended:false, cartSession:null, lineReady:!LINE_REQ, lineUid:'' };
 (() => { const c = store.get(CART_KEY, null); if (c && Date.now() - c.at < 2 * 3600e3) { S.cart = c.lines || {}; S.cartSession = c.session || null; } })();
 /* 注文できる状態か(Firebase版は卓の情報が届いていて、会計済になっていないこと) */
-const canOrder = () => !!TABLE && S.lineReady && (MODE !== 'fb' || (!!S.tbl && S.tbl.open && !S.ended && S.session !== null));
+const canOrder = () => !!TABLE && S.lineReady && !S.blocked && (MODE !== 'fb' || (!!S.tbl && S.tbl.open && !S.ended && S.session !== null));
 const tableName = () => MODE === 'fb' ? (S.tbl ? S.tbl.name : '') : TABLE;
 const byId = id => S.menu.find(m => m.id === id);
 /* カートは「商品+選んだ選択肢+メモ」ごとに分ける(同じ商品でも水割りとソーダ割は別の行) */
@@ -528,6 +537,8 @@ function recCard(m){
 const priceTxt = m => m.free ? '<span class="free">飲み放題</span>' : price(m.price);
 function renderNomi(){
   const el = $('#nomiBar'); if (!el) return;
+  const cb = $('#courseBar');
+  if (cb) { cb.hidden = !S.courseOn; if (S.courseOn) cb.textContent = `${S.tbl.courseName || 'コース'}:お料理は順番にお持ちします。ドリンクはこちらからご注文ください`; }
   el.hidden = !S.nomiOn; if (!S.nomiOn) return;
   const left = Math.max(0, Math.ceil((S.nomi.until - Date.now()) / 60000)), d = new Date(S.nomi.until);
   el.classList.toggle('soon', left <= 15);
@@ -739,7 +750,7 @@ function applyMenu(list){
   /* 今の営業(昼・夜)の商品だけを出す。店名も営業ごとに切り替える */
   const mode = typeof list.mode === 'number' ? list.mode : null; S.mode = mode;
   if ('shop' in list) { setShop(list.shop); store.set(SHOP_CACHE, list.shop || ''); }
-  S.raw = list.filter(m => m.nomi).map(m => ({ ...m, id:String(m.id) }));
+  S.raw = list.filter(m => m.nomi && !m.sold).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' }));   /* 非表示でも飲み放題で出す商品 */
   S.base = list.filter(m => !m.hidden && !m.free && (mode == null || !Array.isArray(m.parts) || !m.parts.length || m.parts.includes(mode))).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' }));
   /* 次回すぐ出すための控え(今の営業の商品+飲み放題の対象。飲み放題だけの商品は非表示として控える) */
   store.set(MENU_CACHE, [...S.base, ...S.raw.filter(m => !S.base.some(b => b.id === m.id)).map(m => ({ ...m, hidden:true }))]);
@@ -749,9 +760,15 @@ function applyMenu(list){
 const nomiActive = () => !!S.nomi && !!S.nomi.until && S.nomi.session === S.session && S.session !== null && Date.now() < S.nomi.until;
 function rebuildMenu(){
   S.nomiOn = nomiActive();
-  const free = S.nomiOn ? S.raw.filter(m => !m.sold).map(m => ({ ...m, id:'nomi_' + m.id, base:m.id, price:0, free:true, cat:'飲み放題', group:'飲み放題', rec:false, hidden:false, badge:'' })) : [];
+  S.courseOn = !!S.tbl && !!S.tbl.courseSession && S.tbl.courseSession === S.session && S.session !== null;
+  /* 飲み放題中:「飲み放題」にチェックした商品はその場所で0円になる。コース中:フードは出さない(お料理はコースで出る) */
+  const freeOf = m => ({ ...m, id:'nomi_' + m.id, base:m.id, price:0, free:true, rec:false, hidden:false, badge:'' });
+  const nomiOK = m => !m.sold && !!m.nomi;
+  let menu = S.base.filter(m => !(S.courseOn && m.group === 'フード'));
+  if (S.nomiOn) menu = [...menu.map(m => nomiOK(m) ? freeOf(m) : m), ...S.raw.filter(m => !S.base.some(b => b.id === m.id)).map(freeOf)];
   if (!S.nomiOn && S.tbl) { const gone = Object.keys(S.cart).filter(k => k.startsWith('nomi_')); if (gone.length) { gone.forEach(k => delete S.cart[k]); saveCart(); } }
-  const menu = [...free, ...S.base], sig = JSON.stringify(menu);
+  if (S.courseOn) { const fd = new Set(S.base.filter(m => m.group === 'フード').map(m => m.id)), gone = Object.keys(S.cart).filter(k => fd.has(k.split('|')[0])); if (gone.length) { gone.forEach(k => delete S.cart[k]); saveCart(); } }
+  const sig = JSON.stringify(menu);
   renderNomi();
   if (sig === S.sig) return;
   S.sig = sig; S.menu = menu;
@@ -775,6 +792,15 @@ $('#noTable').hidden = !!TABLE; $('#demoNote').hidden = !DEMO;
 function showEnded(){
   S.ended = true; closeSheet(); S.cart = {}; saveCart();
   $('#ended').hidden = false; document.body.style.overflow = 'hidden';
+}
+/* 前のお客様の再入店ブロック(会計済の来店で注文したLINEアカウントは、スタッフが許可するまで次の来店で注文できない) */
+function applyBlock(){
+  const me = S.lineUid || (S.fb && S.fb.myUid && S.fb.myUid()) || '';
+  const b = !!me && !!S.tbl && S.tbl.open && (S.tbl.prevUids || []).includes(me) && Date.now() < (S.tbl.prevUntil || 0);
+  if (b === !!S.blocked) return;
+  S.blocked = b; $('#blocked').hidden = !b;
+  if (b) { closeSheet(); document.body.style.overflow = 'hidden'; } else { document.body.style.overflow = ''; toast('ご注文いただけます'); }
+  renderCartbar();
 }
 function hideEnded(){ S.ended = false; $('#ended').hidden = true; document.body.style.overflow = ''; }
 /* Firebase版:QRの卓IDから卓名と今の来店の区切りを受け取る(会計済で区切りが変わるとすぐ分かる) */
@@ -800,6 +826,7 @@ function onTable(t){
     toast('お席が移動になりました'); setTimeout(() => location.replace(u.toString()), 900); return;
   } else if (t.session !== S.session || !t.open) showEnded();   /* 会計済・空席になった */
   else if (S.ended) hideEnded();
+  applyBlock();
   const was = S.nomiOn; rebuildMenu();
   if (!was && S.nomiOn) toast('飲み放題が始まりました。飲み放題メニューから注文できます');
 }
@@ -822,6 +849,16 @@ async function lineStart(){
     await liff.init({ liffId:CFG.LIFF_ID });
     if (!liff.isLoggedIn()) {
       if (!LINE_REQ) return;   /* 任意のときはログインせずに注文できる */
+      /* スマホのブラウザ(Safariなど)で開いたときは、メールアドレスでのログインにならないようLINEアプリで開き直す */
+      if (!liff.isInClient() && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        const app = (CFG.MINIAPP ? 'https://miniapp.line.me/' : 'https://line.me/R/app/') + CFG.LIFF_ID + '?t=' + encodeURIComponent(TABLE);
+        $('#lineTitle').textContent = 'LINEアプリで開いてください';
+        $('#lineText').textContent = 'ご注文はLINEアプリの中で行います。下のボタンを押すとLINEが開きます。';
+        $('#lineApp').href = app; $('#lineApp').hidden = false; $('#lineWeb').hidden = false;
+        $('#lineWeb').onclick = () => liff.login({ redirectUri:location.href });
+        /* iPhoneは自動で移動するとLINEアプリが開かないことがあるため、お客様にボタンを押してもらう */
+        return;
+      }
       liff.login({ redirectUri:location.href }); return;
     }
     step = 'fb'; const fb = await FBP, sub = (liff.getDecodedIDToken() || {}).sub;
@@ -858,7 +895,7 @@ function lineWhy(step, e){
   return '電波の良い場所で、もう一度お試しください。' + raw;
 }
 async function lineDone(){
-  S.lineReady = true; lineGate('off'); renderCartbar(); checkVisitAsk();
+  S.lineReady = true; lineGate('off'); applyBlock(); renderCartbar(); checkVisitAsk();
   /* 友だちでなければ「友だち追加」ボタンを出す */
   if (CFG.LINE_OA_ID) try { const f = await liff.getFriendship(); $('#friend').hidden = !!f.friendFlag; } catch (e) {}
 }
@@ -971,7 +1008,7 @@ $('#surveyForm').addEventListener('submit', async e => {
 
 if (MODE === 'fb') {
   /* Firebase版:メニュー・売り切れの変更が即座に届く */
-  if (TABLE) FBP.then(fb => fb.watchTable(TABLE, onTable)).catch(() => {});
+  if (TABLE) FBP.then(fb => { S.fb = fb; fb.watchTable(TABLE, onTable); }).catch(() => {});
   FBP.then(fb => { fb.watchMenu(list => { if (list.length) applyMenu(list); else if (!S.menu.length) $('#list').innerHTML = '<p class="state">メニューの準備中です。スタッフにお声がけください。</p>'; }, menuFail); if (!LIFF_ON) fb.anon().catch(() => {}); })
      .catch(async e => { console.error(e); menuFail(); const why = await fbWhy(e); if (!S.menu.length) $('#list').insertAdjacentHTML('beforeend', '<p class="state" style="padding-top:0;font-size:12px">' + esc(why) + '</p>'); });
   if (LIFF_ON) lineStart();
