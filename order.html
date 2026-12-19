@@ -14,7 +14,7 @@
 (() => { const c = window.MO_CONFIG || {}; if (!(c.FIREBASE && c.FIREBASE.projectId)) return;
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   ['https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://www.gstatic.com'].forEach(u => add('preconnect', u, true));
-  add('modulepreload', 'fb.js?v=1219c');
+  add('modulepreload', 'fb.js?v=1219d');
   ['app', 'auth', 'firestore'].forEach(n => add('modulepreload', 'https://www.gstatic.com/firebasejs/13.3.0/firebase-' + n + '.js'));
 })();</script>
 <style>
@@ -250,6 +250,9 @@ button:disabled{cursor:default}
     <button class="tool" data-act="history">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-2.75-1.6L12 20.5l-2.75-1.6L6.5 20.5zM9.5 8.5h5M9.5 12h5"/></svg>履歴・会計
     </button>
+    <button class="tool" data-act="pay" id="payBtn" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h17v10h-17zM3.5 10.5h17M7 14.5h3"/></svg>お会計
+    </button>
     <button class="tool" data-act="call">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17a7 7 0 0 1 14 0M3.5 17h17M12 10V7.5M10 7.5h4"/></svg>呼出
     </button>
@@ -341,7 +344,7 @@ const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名�
 /* 保存先: Firebaseが設定されていればFirebase、なければGAS、どちらもなければデモ */
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1219c') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1219d') : null;
 /* Firebase版を開けなかったときに原因を調べて表示する(ブラウザによってエラー文が違うため、fb.js の有無を直接確かめる) */
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
@@ -421,8 +424,9 @@ const api = DEMO ? {
   },
   async call(b){
     const all = store.get('mo_demo_orders', []);
-    if (!all.some(x => x.call && !x.served && x.table === b.table))
-      all.push({ lineId:uid(), orderId:'', at:Date.now(), table:b.table, name:'スタッフ呼び出し', qty:1, note:'', call:true });
+    const nm = b.bill ? 'お会計のご依頼' : 'スタッフ呼び出し';
+    if (!all.some(x => x.call && !x.served && x.table === b.table && x.name === nm))
+      all.push({ lineId:uid(), orderId:'', at:Date.now(), table:b.table, id:b.bill ? 'BILL' : 'CALL', name:nm, qty:1, note:'', call:true });
     store.set('mo_demo_orders', all); return { ok:true };
   },
   async bill(table){
@@ -432,7 +436,7 @@ const api = DEMO ? {
   }
 } : MODE === 'fb' ? {   /* Firebase版:QRに入っている卓ID・今の来店の区切りで送る */
   order: async b => (await FBP).placeOrder({ ...b, table:S.tbl.name, tableId:TABLE, session:S.session, menu:S.menu }),
-  call: async () => (await FBP).callStaff({ table:S.tbl.name, tableId:TABLE, session:S.session }),
+  call: async b => (await FBP).callStaff({ table:S.tbl.name, tableId:TABLE, session:S.session, bill:!!(b && b.bill) }),
   bill: async () => (await FBP).bill({ tableId:TABLE, session:S.session })
 } : {
   async menu(){ return (await fetch(CFG.GAS_URL + '?action=menu&_=' + Date.now())).json(); },
@@ -625,7 +629,7 @@ function openCart(msg){
       <div class="stepper"><button data-act="dec" data-id="${esc(l.key)}" aria-label="減らす">−</button><output>${l.qty}</output><button data-act="inc" data-id="${esc(l.key)}" aria-label="増やす">＋</button></div>
     </div>`; }).join('')
     + `${totals(cartTotal(), '合計')}
-       <p class="hint">お会計はお帰りの際にレジでお願いします。</p>
+       <p class="hint">${isNight() ? 'お会計はお席で承ります。お帰りの際は画面上の「お会計」を押してください。' : 'お会計はお帰りの際にレジでお願いします。'}</p>
        ${msg ? `<p class="err">${esc(msg)}</p>` : ''}`,
     `<button class="primary" data-act="send"${S.sending || !canOrder() ? ' disabled' : ''}>${S.sending ? '送信中…' : '注文を確定する'}</button>`);
 }
@@ -647,7 +651,7 @@ async function sendOrder(){
     S.cart = {}; saveCart(); S.view = 'done';
     return sheet('', `<div class="done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
       <h4>注文を送信しました</h4><p>ご用意ができ次第お持ちします。</p></div>`,
-      `<button class="primary" data-act="close">メニューに戻る</button><button class="ghost" data-act="history">注文履歴とお会計金額を見る</button>`);
+      `<button class="primary" data-act="close">メニューに戻る</button><button class="ghost" data-act="history">注文履歴とお会計金額を見る</button>${isNight() ? '<button class="ghost" data-act="pay">お会計をお願いする</button>' : ''}`);
   }
   if (res.unavailable && res.unavailable.length) {
     const names = res.unavailable.map(id => byId(id)?.name).filter(Boolean).join('、');
@@ -676,8 +680,25 @@ async function openHistory(){
       `<p class="when">${new Date(ls[0].at).toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' })} のご注文</p>`
       + ls.map(l => `<div class="row"><div class="t"><b>${esc(l.name)}${l.served ? '' : '<span class="wait">準備中</span>'}</b><small>${price(l.price)} × ${l.qty}${l.note ? ' / ' + esc(l.note) : ''}</small></div><span class="amt">${yen(l.price * l.qty)}</span></div>`).join('')).join('')
     + `${totals(res.total, 'お会計金額')}
-       <p class="hint">この卓のご注文をまとめて表示しています。お会計はレジで、卓番号「${esc(tableName())}」をお伝えください。</p>`;
-  sheet(title, body);
+       <p class="hint">${isNight() ? 'この卓のご注文をまとめて表示しています。お会計はお席で承ります。' : `この卓のご注文をまとめて表示しています。お会計はレジで、卓番号「${esc(tableName())}」をお伝えください。`}</p>`;
+  sheet(title, body, isNight() ? '<button class="primary" data-act="pay-go">お会計をお願いする</button>' : '');
+}
+/* 夜(2番目以降の営業)は卓で会計:お客様が「お会計」を押すと、ホールに「お会計のご依頼」が届く */
+function isNight(){ return typeof S.mode === 'number' && S.mode >= 1; }
+function renderPayBtn(){ const b = $('#payBtn'); if (b) b.hidden = !isNight(); }
+async function openPay(){
+  S.view = 'pay';
+  sheet('お会計をお願いしますか?', '<p class="state">金額を確認しています…</p>');
+  let total = null; try { const r = await api.bill(TABLE); if (r.ok) total = r.total; } catch (e) {}
+  if (S.view !== 'pay') return;
+  sheet('お会計をお願いしますか?', `${total !== null ? totals(total, 'お会計金額') : ''}
+      <p class="hint" style="font-size:14px">スタッフが伝票をお席までお持ちします。お支払いは現金・クレジットカード・PayPayをご利用いただけます。</p>`,
+    `<button class="primary" data-act="pay-go"${canOrder() ? '' : ' disabled'}>お会計をお願いする</button><button class="ghost" data-act="close">まだ注文する</button>`);
+}
+async function sendPay(){
+  closeSheet();
+  try { const r = await api.call({ table:TABLE, bill:true }); if (r.ended) return showEnded(); toast(r.ok ? 'お会計を承りました。スタッフがお席にうかがいます' : '送れませんでした。スタッフにお声がけください。'); }
+  catch (e) { toast('送れませんでした。スタッフにお声がけください。'); }
 }
 function openCall(){
   S.view = 'call';
@@ -707,6 +728,8 @@ document.addEventListener('click', e => {
   else if (a === 'send') sendOrder();
   else if (a === 'history') openHistory();
   else if (a === 'call') openCall();
+  else if (a === 'pay') openPay();
+  else if (a === 'pay-go') sendPay();
   else if (a === 'call-go') sendCall();
   else if (a === 'close') { if (!S.sending) closeSheet(); }
   else if (a === 'reload') loadMenu(true);
@@ -748,7 +771,7 @@ const SHOP_CACHE = 'mo_shop_cache';
 function setShop(name){ const n = name || CFG.SHOP_NAME; $('#shopName').textContent = n; document.title = n + ' | ご注文'; }
 function applyMenu(list){
   /* 今の営業(昼・夜)の商品だけを出す。店名も営業ごとに切り替える */
-  const mode = typeof list.mode === 'number' ? list.mode : null; S.mode = mode;
+  const mode = typeof list.mode === 'number' ? list.mode : null; S.mode = mode; renderPayBtn();
   if ('shop' in list) { setShop(list.shop); store.set(SHOP_CACHE, list.shop || ''); }
   S.raw = list.filter(m => m.nomi && !m.sold).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' }));   /* 非表示でも飲み放題で出す商品 */
   S.base = list.filter(m => !m.hidden && !m.free && (mode == null || !Array.isArray(m.parts) || !m.parts.length || m.parts.includes(mode))).map(m => ({ ...m, id:String(m.id), cat:m.cat || 'その他' }));
@@ -851,7 +874,7 @@ async function lineStart(){
       if (!LINE_REQ) return;   /* 任意のときはログインせずに注文できる */
       /* スマホのブラウザ(Safariなど)で開いたときは、メールアドレスでのログインにならないようLINEアプリで開き直す */
       if (!liff.isInClient() && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-        const app = 'https://line.me/R/app/' + CFG.LIFF_ID + '?t=' + encodeURIComponent(TABLE);
+        const app = (CFG.MINIAPP ? 'https://miniapp.line.me/' : 'https://line.me/R/app/') + CFG.LIFF_ID + '?t=' + encodeURIComponent(TABLE);
         $('#lineTitle').textContent = 'LINEアプリで開いてください';
         $('#lineText').textContent = 'ご注文はLINEアプリの中で行います。下のボタンを押すとLINEが開きます。';
         $('#lineApp').href = app; $('#lineApp').hidden = false; $('#lineWeb').hidden = false;
