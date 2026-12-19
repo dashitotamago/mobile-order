@@ -851,7 +851,7 @@ async function lineStart(){
       if (!LINE_REQ) return;   /* 任意のときはログインせずに注文できる */
       /* スマホのブラウザ(Safariなど)で開いたときは、メールアドレスでのログインにならないようLINEアプリで開き直す */
       if (!liff.isInClient() && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-        const app = (CFG.MINIAPP ? 'https://miniapp.line.me/' : 'https://line.me/R/app/') + CFG.LIFF_ID + '?t=' + encodeURIComponent(TABLE);
+        const app = 'https://line.me/R/app/' + CFG.LIFF_ID + '?t=' + encodeURIComponent(TABLE);
         $('#lineTitle').textContent = 'LINEアプリで開いてください';
         $('#lineText').textContent = 'ご注文はLINEアプリの中で行います。下のボタンを押すとLINEが開きます。';
         $('#lineApp').href = app; $('#lineApp').hidden = false; $('#lineWeb').hidden = false;
