@@ -141,7 +141,7 @@ function renderTables(){
     del.textContent = armed === t.id ? '本当に削除する' : '削除';
     tools.append(ren, del);
     /* LINEログインを使うときは、LINEで開くURL(liff.line.me)にする */
-    const url = CFG.LIFF_ID ? 'https://liff.line.me/' + CFG.LIFF_ID + '?t=' + encodeURIComponent(t.id) : base + '?t=' + encodeURIComponent(t.id);
+    const url = CFG.LIFF_ID ? (CFG.MINIAPP ? 'https://miniapp.line.me/' : 'https://liff.line.me/') + CFG.LIFF_ID + '?t=' + encodeURIComponent(t.id) : base + '?t=' + encodeURIComponent(t.id);
     box.append(card(t.name, url, tools));
   });
 }
