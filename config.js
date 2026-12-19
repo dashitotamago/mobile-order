@@ -10,8 +10,8 @@ window.MO_CONFIG = {
     messagingSenderId: '965404320606',
     appId: '1:965404320606:web:7c98a8704eb30d31f1a5cf'
   },
-  LIFF_ID: '2012857995-4PAY37iN',            // LINE DevelopersのLIFFアプリの「LIFF ID」(例: '2001234567-AbCdEfGh')。空のままだとLINEログインなしで動きます
-  MINIAPP: false,           // LINEミニアプリのチャネルで作ったLIFF IDのときは true(QRコードのURLが miniapp.line.me になります)
+  LIFF_ID: '2013288613-PaoLhgxQ',            // LINE DevelopersのLIFFアプリの「LIFF ID」(例: '2001234567-AbCdEfGh')。空のままだとLINEログインなしで動きます
+  MINIAPP: true,            // LINEミニアプリのチャネルで作ったLIFF IDのときは true(QRコードのURLが miniapp.line.me になります)
   LINE_REQUIRED: true,      // true:注文にLINEログインが必須 / false:LINEなしでも注文できる
   LINE_OA_ID: '@462xwwxj',         // LINE公式アカウントのベーシックID(例: '@123abcde')。入れると、友だちでないお客様に「友だち追加」ボタンを出します
   SHIFT_API_URL: 'https://script.google.com/macros/s/AKfycbz0rDq-wtdhfK8kVhPLdEhj3a7v4p8DyU25tExyRXa-k4oRw0whUIDP44GT2E6wN_eoDQ/exec',
