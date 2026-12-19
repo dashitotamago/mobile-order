@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1219c';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1219d';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -344,11 +344,13 @@ async function placeOrder({ table, tableId, session, orderId, items, menu, retry
     throw e;
   }
 }
-async function callStaff({ table, tableId, session }) {
+/* スタッフ呼び出し。bill:true のときは「お会計のご依頼」(夜の卓会計) */
+async function callStaff({ table, tableId, session, bill }) {
   await anon();
+  const itemId = bill ? 'BILL' : 'CALL', name = bill ? 'お会計のご依頼' : 'スタッフ呼び出し';
   const open = await F.getDocs(F.query(LINES, F.where('tableId', '==', tableId), F.where('served', '==', false)));
-  if (open.docs.some(d => d.data().kind === 'call')) return { ok: true };
-  const [ref, data] = lineDoc('c' + rid(), 0, { kind: 'call', table, tableId, session, itemId: 'CALL', name: 'スタッフ呼び出し', price: 0, qty: 1 });
+  if (open.docs.some(d => d.data().kind === 'call' && (d.data().itemId || 'CALL') === itemId)) return { ok: true };
+  const [ref, data] = lineDoc('c' + rid(), 0, { kind: 'call', table, tableId, session, itemId, name, price: 0, qty: 1 });
   try { await timeout(F.setDoc(ref, data)); }
   catch (e) { if (err(e) === 'permission') return { ok: false, ended: true }; throw e; }
   return { ok: true };
