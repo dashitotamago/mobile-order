@@ -310,9 +310,18 @@
     const mvc = t => !MV.on ? '' : MV.from === t.id ? ' mvsrc' : (MV.from ? t.open : !t.open) ? ' mvdim' : '';
     $('stGrid').innerHTML = E.tables.length ? E.tables.map(t => `<button class="st-tcell${t.open ? ' open' : ''}${armed === t.id && !MV.on ? ' armed' : ''}${mvc(t)}" data-t="${esc(t.id)}">
         <b>${esc(t.name)}</b><span>${t.open ? '利用中' : '空席'}</span>${t.open && t.guests && t.guestsSession === t.session ? `<small>${t.guests}名・${esc(t.style || '')}</small>` : ''}
+ ${!MV.on && blockedT(t) ? '<small style="color:#b45309">前のお客様ブロック中</small>' : ''}
         <em>${MV.on ? (MV.from === t.id ? '移動するお客様' : MV.from ? (t.open ? '' : '押すとここへ移動') : (t.open ? '押して選ぶ' : '')) : t.open ? (armed === t.id ? 'もう一度押すと空席に' : '押すと空席に戻す') : '押して案内する'}</em></button>`).join('')
       : '<p class="st-lead">卓がまだ登録されていません。QRコード作成ページで卓を追加してください。</p>';
+    /* 前のお客様が同じ卓にもう一度座ったときなど、スタッフが再入店を許可する */
+    const bl = MV.on ? [] : E.tables.filter(t => t.open && blockedT(t));
+    let box = $('stReentry'); if (!box) { box = document.createElement('div'); box.id = 'stReentry'; box.style.cssText = 'margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center'; $('stGrid').after(box); }
+    box.innerHTML = bl.length ? `<span style="font-size:13px;width:100%">前回お会計したお客様は、この卓の今の来店では注文できません。同じお客様がまた座ったときは許可してください。</span>` + bl.map(t => `<button class="st-chip" data-reentry="${esc(t.id)}" style="padding:8px 12px;border-radius:999px;border:1px solid #b45309;background:#fff7ed;color:#92400e;font-weight:700">卓${esc(t.name)} 前のお客様を許可</button>`).join('') : '';
+    box.querySelectorAll('[data-reentry]').forEach(bt => bt.onclick = async () => { bt.disabled = true;
+      try { const fb = await fbp; await fb.allowReentry(bt.dataset.reentry); snack('許可しました。前のお客様もこの卓から注文できます。'); } catch (er) { bt.disabled = false; snack('変更できませんでした。通信状況を確認してください。'); } });
   }
+  const msOf = v => !v ? 0 : typeof v === "number" ? v : v.toMillis ? v.toMillis() : 0;
+  const blockedT = t => Array.isArray(t.prevUids) && t.prevUids.length > 0 && Date.now() < msOf(t.prevUntil);
   async function guideTap(id){
     const t = E.tables.find(x => x.id === id); if (!t) return;
     const fb = await fbp;
