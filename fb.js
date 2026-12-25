@@ -9,7 +9,7 @@ const [{ initializeApp }, A, F] = await Promise.all([
 ]);
 
 const CFG = window.MO_CONFIG || {};
-const VER = '1219d';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
+const VER = '1224a';   /* 画面のエラー表示に出す版(新しいファイルが届いているかの確認用) */
 const app = initializeApp(CFG.FIREBASE);
 const auth = A.getAuth(app);
 let db;
@@ -229,11 +229,19 @@ async function blockFields(tableId, oldSession) {
   const uids = REENTRY_H > 0 ? await sessionUids(tableId, oldSession).catch(() => []) : [];
   return uids.length ? { prevUids: uids, prevUntil: F.Timestamp.fromMillis(Date.now() + REENTRY_H * 3600e3) } : { prevUids: [], prevUntil: null };
 }
+/* 会計済・空席にしたとき、まだ出していないコースの料理を取り消す(あとから厨房に出てこないように) */
+async function finishCourse(tableId, session) {
+  if (!session) return;
+  const s = await timeout(F.getDocs(F.query(LINES, F.where('session', '==', session), F.where('cooked', '==', false))));
+  const refs = s.docs.filter(d => d.data().kind === 'cdish' && d.data().tableId === tableId).map(d => F.doc(LINES, d.id));
+  if (!refs.length) return;
+  const b = F.writeBatch(db); refs.slice(0, 400).forEach(r => b.update(r, { cooked: true, served: true })); await timeout(b.commit());
+}
 async function tableSession(id) { const s = await timeout(F.getDoc(F.doc(TABLES, id))); return s.exists() ? s.data().session : ''; }
 /* スタッフが前のお客様の再入店を許可する */
 async function allowReentry(id) { await timeout(F.updateDoc(F.doc(TABLES, id), { prevUids: [], prevUntil: null })); return { ok: true }; }
 async function openTable(id) { await timeout(F.updateDoc(F.doc(TABLES, id), { open: true, session: rid(), openedAt: F.serverTimestamp() })); return { ok: true }; }
-async function closeTable(id) { const bl = await blockFields(id, await tableSession(id).catch(() => '')); await timeout(F.updateDoc(F.doc(TABLES, id), { open: false, session: rid(), ...bl })); return { ok: true }; }
+async function closeTable(id) { const old = await tableSession(id).catch(() => ''); await finishCourse(id, old).catch(() => {}); const bl = await blockFields(id, old); await timeout(F.updateDoc(F.doc(TABLES, id), { open: false, session: rid(), ...bl })); return { ok: true }; }
 /* 席移動:利用中の卓のお客様を空席へ移す。未会計の注文・飲み放題・客数をそのまま引き継ぎ、元の卓は空席にする。
    移動先は元の卓と同じ来店の区切りを使うので、お客様の画面は移動先の卓に自動で切り替わる */
 async function moveTable(fromId, toId) {
@@ -244,8 +252,10 @@ async function moveTable(fromId, toId) {
   if (f.open !== true) return { ok: false, error: '移動元の卓が利用中ではありません。' };
   if (to.open === true) return { ok: false, error: '移動先の卓が利用中です。空席を選んでください。' };
   const session = f.session;
-  const q = await timeout(F.getDocs(F.query(LINES, F.where('session', '==', session), F.where('paid', '==', false))), 20000);
-  const refs = q.docs.filter(d => d.data().tableId === fromId).map(d => F.doc(LINES, d.id));
+  const q = await timeout(F.getDocs(F.query(LINES, F.where('session', '==', session))), 20000);
+  /* 未会計の注文と、まだ厨房に出していないコースの料理を移す */
+  const docs = q.docs.filter(d => { const x = d.data(); return x.tableId === fromId && (x.paid === false || (x.kind === 'cdish' && !x.served)); });
+  const refs = docs.map(d => F.doc(LINES, d.id));
   for (let i = 0; i < refs.length; i += 400) {
     const b = F.writeBatch(db);
     refs.slice(i, i + 400).forEach(r => b.update(r, { tableId: toId, table: to.name }));
@@ -257,7 +267,7 @@ async function moveTable(fromId, toId) {
   b.update(F.doc(TABLES, toId), { ...carry, open: true, session, movedTo: '', movedSession: '' });
   b.update(F.doc(TABLES, fromId), { open: false, session: rid(), movedTo: toId, movedSession: session });
   await timeout(b.commit());
-  return { ok: true, from: f.name, to: to.name, count: refs.length };
+  return { ok: true, from: f.name, to: to.name, count: docs.filter(d => d.data().paid === false).length };
 }
 
 /* ---------- 注文(お客様) ---------- */
@@ -265,9 +275,9 @@ const FEE_KINDS = ['seat', 'course', 'nomi'];   /* 席料・コース・飲み�
 function lineDoc(orderId, i, d) {
   return [F.doc(LINES, orderId + '_' + i), {
     kind: d.kind, orderId, table: d.table, tableId: d.tableId, session: d.session, itemId: d.itemId, name: d.name, price: d.price, qty: d.qty, note: d.note || '',
-    at: F.serverTimestamp(), uid: auth.currentUser.uid,
+    at: F.serverTimestamp(), uid: auth.currentUser.uid, ...(d.fireAt ? { fireAt: d.fireAt } : {}),
     /* 席料は厨房・ホールに出さないので、最初から調理済・提供済にしておく */
-    cooked: FEE_KINDS.includes(d.kind), cookedAt: null, served: FEE_KINDS.includes(d.kind), servedAt: null, paid: d.kind === 'call', paidAt: null, payId: ''
+    cooked: FEE_KINDS.includes(d.kind), cookedAt: null, served: FEE_KINDS.includes(d.kind), servedAt: null, paid: d.kind === 'call' || d.kind === 'cdish', paidAt: null, payId: ''
   }];
 }
 
@@ -288,6 +298,13 @@ async function staffOrder({ tableId, items = [], seat = null, course = null, nom
   if (seat && seat.qty > 0) docs.push(lineDoc(orderId, docs.length, { kind: 'seat', table, tableId, session, itemId: 'SEAT', name: '席料', price: seat.price, qty: seat.qty }));
   /* コース・飲み放題の料金(人数分)。厨房には出さない */
   if (course && course.qty > 0) docs.push(lineDoc(orderId, docs.length, { kind: 'course', table, tableId, session, itemId: 'C_' + course.id, name: String(course.name).slice(0, 40), price: course.price, qty: course.qty }));
+  /* コースの料理:メニュー管理で決めた「開始から◯分後」になると厨房に表示される(料金はコース料金に含まれるので0円・会計済扱い) */
+  if (course && course.qty > 0 && Array.isArray(course.items)) {
+    const t0 = Date.now();
+    course.items.filter(x => x && String(x.name || '').trim()).slice(0, 30).forEach((x, j) => docs.push(lineDoc(orderId, docs.length, {
+      kind: 'cdish', table, tableId, session, itemId: ('D_' + course.id + '_' + j).slice(0, 60), name: String(x.name).trim().slice(0, 40), price: 0, qty: course.qty,
+      note: String(course.name || '').slice(0, 60), fireAt: F.Timestamp.fromMillis(t0 + Math.max(0, Math.min(600, Number(x.at) || 0)) * 60000) })));
+  }
   if (nomi && nomi.qty > 0) docs.push(lineDoc(orderId, docs.length, { kind: 'nomi', table, tableId, session, itemId: 'N_' + nomi.id, name: String(nomi.name).slice(0, 40), price: nomi.price, qty: nomi.qty }));
   if (!docs.length) return { ok: false, error: '入力された商品がありません。' };
   for (let i = 0; i < docs.length; i += CHUNK) {
@@ -362,7 +379,8 @@ function toLine(d) {
   const x = d.data({ serverTimestamps: 'estimate' });
   return { lineId: d.id, orderId: x.orderId, uid: x.uid || '', at: ms(x.at), table: x.table, tableId: x.tableId || '', session: x.session || '', id: x.itemId, name: x.name, price: x.price, qty: x.qty,
     note: x.note || '', call: x.kind === 'call', seat: x.kind === 'seat', fee: x.kind === 'course' || x.kind === 'nomi', free: x.kind === 'free', cooked: !!x.cooked, cookedAt: x.cookedAt ? ms(x.cookedAt) : 0,
-    served: !!x.served, servedAt: x.servedAt ? ms(x.servedAt) : 0, paid: !!x.paid, paidAt: x.paidAt ? ms(x.paidAt) : 0, payId: x.payId || '' };
+    served: !!x.served, servedAt: x.servedAt ? ms(x.servedAt) : 0, paid: !!x.paid, paidAt: x.paidAt ? ms(x.paidAt) : 0, payId: x.payId || '',
+    cdish: x.kind === 'cdish', fireAt: x.fireAt ? ms(x.fireAt) : 0 };
 }
 const fresh = (l, h) => Date.now() - l.at < h * 3600e3;
 
@@ -370,7 +388,7 @@ const fresh = (l, h) => Date.now() - l.at < h * 3600e3;
 async function bill({ tableId, session }) {
   await anon();
   const s = await F.getDocs(F.query(LINES, F.where('tableId', '==', tableId), F.where('session', '==', session)));
-  const lines = s.docs.map(toLine).filter(l => !l.call && fresh(l, BILL_HOURS)).sort((a, b) => a.at - b.at);
+  const lines = s.docs.map(toLine).filter(l => !l.call && !l.cdish && fresh(l, BILL_HOURS)).sort((a, b) => a.at - b.at);
   return { ok: true, lines, total: lines.reduce((a, l) => a + l.price * l.qty, 0) };
 }
 
@@ -405,7 +423,9 @@ async function setPaid(lineIds, paid, sessions = []) {
   const payId = paid ? rid() : '';
   /* 会計済:今の来店で注文したお客様を、次の来店に入れないようにする / 取り消し:ブロックを外す */
   const bl = {};
-  for (const t of sessions) bl[t.id] = paid ? await blockFields(t.id, await tableSession(t.id).catch(() => '')) : { prevUids: [], prevUntil: null };
+  for (const t of sessions) { const old = paid ? await tableSession(t.id).catch(() => '') : '';
+    if (paid) await finishCourse(t.id, old).catch(() => {});
+    bl[t.id] = paid ? await blockFields(t.id, old) : { prevUids: [], prevUntil: null }; }
   for (let i = 0; i < lineIds.length || (i === 0 && sessions.length); i += 400) {
     const b = F.writeBatch(db);
     lineIds.slice(i, i + 400).forEach(id => b.update(F.doc(LINES, id), { paid, paidAt: paid ? F.serverTimestamp() : null, payId }));
