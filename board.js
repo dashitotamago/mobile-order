@@ -6,7 +6,7 @@ const ROLE = document.body.dataset.role === 'hall' ? 'hall' : 'kitchen';
 const CFG = Object.assign({ GAS_URL:'', FIREBASE:null, SHOP_NAME:'お店の名前', POLL_MS:5000, WARN_MIN:10, LATE_MIN:20 }, window.MO_CONFIG || {});
 const MODE = CFG.FIREBASE && CFG.FIREBASE.projectId ? 'fb' : CFG.GAS_URL ? 'gas' : 'demo';
 const DEMO = MODE === 'demo';
-const FBP = MODE === 'fb' ? import('./fb.js?v=1215a') : null;
+const FBP = MODE === 'fb' ? import('./fb.js?v=1224a') : null;
 const fbWhy = e => fetch('fb.js', { cache:'no-store' }).then(r => r.ok ? 'Firebaseの部品を読み込めませんでした(' + String((e && e.message) || e || '').slice(0, 120) + ')' : 'fb.js が見つかりません。GitHubにアップされているか確認してください。').catch(() => '通信できません。Wi-Fiを確認してください。');
 
 const $ = s => document.querySelector(s);
@@ -68,7 +68,9 @@ const key = l => l.id && l.id !== 'CALL' ? 'i:' + l.id : 'n:' + l.name;   /* 商
 function apply(all){
   raw = all;
   const now = Date.now(); hide.forEach((v, k) => { if (v < now) hide.delete(k); });
-  const list = all.filter(i => !hide.has(i.lineId) && (MODE !== 'fb' || mine(i)));
+  /* コースの料理は、調理開始の時刻になってから表示(待ち時間も開始時刻から数える) */
+  const list = all.filter(i => !hide.has(i.lineId) && (MODE !== 'fb' || mine(i)) && (!i.cdish || i.cooked || i.fireAt <= now + offset))
+    .map(i => i.cdish && i.fireAt ? { ...i, at:i.fireAt } : i);
   if (known) {
     const nw = list.filter(i => !known.has(i.lineId));
     if (nw.length) { nw.forEach(i => { fresh.add(i.lineId); setTimeout(() => fresh.delete(i.lineId), 5000); }); beep(nw.some(i => i.call)); }
@@ -126,7 +128,7 @@ $('#filters').addEventListener('click', e => {
 const since = l => ROLE === 'hall' && l.cookedAt ? l.cookedAt : l.at;   /* ホールは出来上がってからの時間 */
 function lineHtml(i, showTable){
   return `<div class="line${i.call ? ' call' : ''}${fresh.has(i.lineId) ? ' new' : ''}">
-    <div class="what"><span class="nm">${i.free ? '<span style="display:inline-block;margin-right:6px;padding:1px 7px;border-radius:6px;background:#1f4a2f;color:#bff0cf;font-size:.72em;vertical-align:.12em">飲放</span>' : ''}${esc(i.name)}</span>${i.call ? '' : `<span class="q${i.qty > 1 ? ' many' : ''}">×${i.qty}</span>`}
+    <div class="what"><span class="nm">${i.cdish ? '<span style="display:inline-block;margin-right:6px;padding:1px 7px;border-radius:6px;background:#3b2f5a;color:#ddd3ff;font-size:.72em;vertical-align:.12em">コース</span>' : ''}${i.free ? '<span style="display:inline-block;margin-right:6px;padding:1px 7px;border-radius:6px;background:#1f4a2f;color:#bff0cf;font-size:.72em;vertical-align:.12em">飲放</span>' : ''}${esc(i.name)}</span>${i.call ? '' : `<span class="q${i.qty > 1 ? ' many' : ''}">×${i.qty}</span>`}
       ${i.note ? `<span class="memo">${esc(i.note)}</span>` : ''}
       ${showTable ? `<span class="sub">卓 ${esc(i.table)}・${hm(i.at)} 注文</span>` : ''}</div>
     <span class="el" data-at="${since(i)}"></span>
@@ -246,3 +248,5 @@ if (MODE === 'fb') {
   if (DEMO) catOf = new Map(Object.entries(DEMO_CAT));
   loop();
 }
+/* コースの料理:時刻になったら表示されるよう、15秒ごとに表示を見直す */
+if (MODE === 'fb') setInterval(() => { if (raw) apply(raw); }, 15000);
